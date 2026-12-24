@@ -39,6 +39,15 @@ Euchre strategy simulations in Scala 3 (sbt 2). The 2015 paper is in `paper/` an
 - Explanations go in commit messages and PR bodies, not in the source.
 - Games are seeded. Any randomness a strategy needs comes from `view.rng`, so runs are reproducible.
 
+## Code review
+
+- Review every work item automatically, without being asked. Do it once the full suite passes and every mutant is caught, and before opening the PR: commit, then run the `code-review` skill at `high` on the branch's diff against `main`.
+- Check each finding against the code before acting on it. Reproduce a real bug as a failing test, then fix it. If a finding is wrong or not worth fixing, leave the code alone and tell the user why.
+- After the fixes, rerun the full suite and the format check, and mutation-check the changed code. If a fix changes how a strategy bids or plays, rerun the results the PR reports.
+- Review again only if the fixes were substantial, and then only the fixes.
+- Later changes to an open PR get the same review before they're pushed, unless they only touch docs or tests.
+- Tell the user what the review found and what was done about it. Leave the review out of commits and PR bodies, except where a fix needs explaining.
+
 ## Code style
 
 - No comments that restate the code. Use clear names instead. Scaladoc describes a strategy's rule, or anything the signature doesn't say.
