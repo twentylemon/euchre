@@ -136,8 +136,11 @@ class LearnedCallsTest extends UnitTest:
         if decision.round == 1 then bidder.orderUp(view)
         else if decision.seat == decision.dealer then Some(bidder.stickTrump(view))
         else bidder.callTrump(view)
-      decision.options.contains(bid) &&
-      (SimulatedCalls.kind(bid) == favourite || !decision.options.map(SimulatedCalls.kind).contains(favourite))
+      val sensible = decision.options.filter(_.forall(call =>
+        !call.alone || BidFeatures.callingHand(decision).filter(_.isTrump(call.trump)).nonEmpty
+      ))
+      sensible.contains(bid) &&
+      (SimulatedCalls.kind(bid) == favourite || !sensible.map(SimulatedCalls.kind).contains(favourite))
     })
   }
 
@@ -154,6 +157,17 @@ class LearnedCallsTest extends UnitTest:
       fitted.best(held(position, top, "9♠", 1)) shouldBe Some(Call(Suit.Spades, alone = true))
       fitted.best(held(position, top, "9♥", 2)) shouldBe Some(Call(Suit.Spades, alone = true))
     for position <- 1 to 3 do fitted.best(held(position, junk, "9♠", 1)) shouldBe None
+  }
+
+  test("a lone call always holds a trump, however high its prediction") {
+    fitted.best(held(3, "9♠ T♣ K♠ K♥ K♣", "9♥", 2)).exists(_.alone) shouldBe false
+    val lonely = weightsOf(key => if key.kind == Kind.Alone then 1 else 0)
+    check(forAll(decisions, Gen.oneOf(fitted, lonely)) { (decision, bidder) =>
+      val pickedUp = decision.round == 1 && decision.seat == decision.dealer
+      bidder.best(decision).filter(_.alone).forall(call =>
+        pickedUp || decision.hand.filter(_.isTrump(call.trump)).nonEmpty
+      )
+    })
   }
 
   test("the fitted bidder bids legally and discards to keep what it counted") {
@@ -208,6 +222,15 @@ class LearnedCallsTest extends UnitTest:
       0
     )
     exact.zip(Vector(3.0, 2.0, 1.0)).foreach((weight, expected) => weight shouldBe expected +- 1e-9)
+  }
+
+  test("least squares refuses features the data can't tell apart, unless there's a ridge") {
+    val unset = Seq(Vector(1.0, 0.0) -> 2.0, Vector(1.0, 0.0) -> 4.0)
+    val collinear = (1 to 20).map(i => Seq(0.1, 0.7, 1.3).map(x => Vector(1.0, x, i / 7.0 * x) -> x))
+    (unset +: collinear).foreach { rows =>
+      an[IllegalArgumentException] should be thrownBy LearnedCalls.leastSquares(rows, 0)
+      LearnedCalls.leastSquares(rows, 1).forall(_.isFinite) shouldBe true
+    }
   }
 
   test("fit recovers a bidder from its own predictions") {

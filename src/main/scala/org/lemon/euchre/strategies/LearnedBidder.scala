@@ -69,29 +69,37 @@ object BidFeatures:
       suit(decision.hand, turnedUp) ++ upCard(decision.upCard) ++ Seq(next, best, best * best)
     else Seq(next, best, best * best, decision.hand.filter(_.isTrump(turnedUp)).size)
 
-  /** The dealer's round one call counts the hand they'd keep after picking up. */
+  /** @return the hand a caller would play: the one they'd keep after picking up for the dealer in round one */
+  def callingHand(decision: Decision): Cards =
+    if decision.round == 1 && decision.seat == decision.dealer then RuleBidder.pickUp(decision.hand, decision.upCard)
+    else decision.hand
+
   private def call(decision: Decision, trump: Suit): Seq[Double] =
-    if decision.round == 1 then
-      val hand =
-        if decision.seat == decision.dealer then RuleBidder.pickUp(decision.hand, decision.upCard) else decision.hand
-      suit(hand, trump) ++ upCard(decision.upCard)
+    val hand = suit(callingHand(decision), trump)
+    if decision.round == 1 then hand ++ upCard(decision.upCard)
     else
       val next = trump == decision.upCard.suit.sameColour
-      suit(decision.hand, trump) ++ Seq(indicator(next), indicator(next && decision.upCard.rank == Rank.Jack))
+      hand ++ Seq(indicator(next), indicator(next && decision.upCard.rank == Rank.Jack))
 
   /** @return a value for each of `names(decision.round, SimulatedCalls.kind(bid))` */
   def apply(decision: Decision, bid: Option[Call]): Vector[Double] =
     (1.0 +: bid.fold(pass(decision))(bid => call(decision, bid.trump))).toVector
 
 /** Bids the option predicted to win the bidder's team the most points. Each round, seat and kind of bid has its own
-  * linear model of the points on `BidFeatures`, fitted to `SimulatedCalls`. Discards like `RuleBidder`.
+  * linear model of the points on `BidFeatures`, fitted to `SimulatedCalls`. Never goes alone without a trump, where the models only extrapolate. Discards like `RuleBidder`.
   */
 final case class LearnedBidder(models: Map[LearnedBidder.Key, Vector[Double]]) extends Bidder:
   def predict(decision: Decision, bid: Option[Call]): Double =
     val weights = models(LearnedBidder.Key.of(decision, bid))
     weights.iterator.zip(BidFeatures(decision, bid)).map(_ * _).sum
 
-  def best(decision: Decision): Option[Call] = decision.options.maxBy(predict(decision, _))
+  private def holdsTrump(decision: Decision, trump: Suit): Boolean =
+    BidFeatures.callingHand(decision).filter(_.isTrump(trump)).nonEmpty
+
+  def best(decision: Decision): Option[Call] =
+    decision.options
+      .filter(_.forall(call => !call.alone || holdsTrump(decision, call.trump)))
+      .maxBy(predict(decision, _))
 
   def orderUp(view: BidView): Option[Call] = best(Decision.of(view, 1))
   def callTrump(view: BidView): Option[Call] = best(Decision.of(view, 2))

@@ -12,6 +12,9 @@ final case class Example(decision: Decision, values: Seq[BidValue], ruleBid: Opt
 object LearnedCalls:
   private val dealer = Seat.Down
 
+  /** The smallest pivot, relative to its starting value, that isn't rounding error. */
+  private val minPivot = 1e-12
+
   private def parseBid(label: String): Option[Call] =
     Option.when(label != "pass")(Call(Suit.values.find(_.symbol == label.head).get, alone = label.endsWith(" alone")))
 
@@ -38,7 +41,9 @@ object LearnedCalls:
 
   def read(path: String): Seq[Example] = parse(Files.readAllLines(Path.of(path)).asScala.iterator)
 
-  /** Least squares with an L2 penalty of `ridge` on every weight but the first, the intercept. */
+  /** Least squares with an L2 penalty of `ridge` on every weight but the first, the intercept. Fails if `ridge` is too
+    * small to settle the weights of features that are never set, or that are combinations of others.
+    */
   def leastSquares(rows: Seq[(Vector[Double], Double)], ridge: Double): Vector[Double] =
     val size = rows.head._1.size
     val system = Array.tabulate(size, size + 1)((i, j) => if i == j && i > 0 then ridge else 0.0)
@@ -50,12 +55,17 @@ object LearnedCalls:
     solve(system)
 
   /** Gauss-Jordan elimination on an augmented matrix, which it overwrites. The normal equations are symmetric and
-    * positive definite, so it needs no pivoting.
+    * positive semidefinite, so it needs no pivoting, and a pivot that vanishes means they have no single solution.
     */
   private def solve(system: Array[Array[Double]]): Vector[Double] =
     val size = system.length
+    val diagonal = system.indices.map(i => system(i)(i))
     for column <- 0 until size do
       val pivotRow = system(column)
+      require(
+        pivotRow(column) > minPivot * diagonal(column),
+        s"feature $column is never set or repeats others, so the fit needs a larger ridge"
+      )
       for row <- 0 until size if row != column do
         val factor = system(row)(column) / pivotRow(column)
         for j <- column to size do system(row)(j) -= factor * pivotRow(j)
