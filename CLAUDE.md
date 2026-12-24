@@ -42,6 +42,8 @@ Euchre strategy simulations in Scala 3 (sbt 2). The 2015 paper is in `paper/` an
 ## Code review
 
 - Review every work item automatically, without being asked. Do it once the full suite passes and every mutant is caught, and before opening the PR: commit, then run the `code-review` skill at `high` on the branch's diff against `main`.
+- Run the review in a forked background agent, one per review. This is standing permission to start it without asking. If the skill doesn't fork by itself, start a fork with the Agent tool and have it run the skill. The fork only reports findings, and the main session makes the fixes.
+- While it runs, leave the code under review alone. Work on the PR body or wait for long jobs instead.
 - Check each finding against the code before acting on it. Reproduce a real bug as a failing test, then fix it. If a finding is wrong or not worth fixing, leave the code alone and tell the user why.
 - After the fixes, rerun the full suite and the format check, and mutation-check the changed code. If a fix changes how a strategy bids or plays, rerun the results the PR reports.
 - Review again only if the fixes were substantial, and then only the fixes.
