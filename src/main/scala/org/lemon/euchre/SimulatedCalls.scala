@@ -3,6 +3,7 @@ package org.lemon.euchre
 import org.lemon.euchre.strategies.*
 
 import java.io.PrintWriter
+import java.util.Locale
 import scala.collection.parallel.CollectionConverters.*
 import scala.util.Random
 
@@ -129,6 +130,8 @@ object SimulatedCalls:
   def label(bid: Option[Call]): String =
     bid.fold("pass")(call => s"${call.trump.symbol}${if call.alone then " alone" else ""}")
 
+  def decimal(value: Double): String = "%.4f".formatLocal(Locale.ROOT, value)
+
   enum Kind:
     case Pass, Partner, Alone
 
@@ -167,8 +170,8 @@ def runOracleData(args: String*): Unit =
           decision.hand.bits,
           decision.upCard,
           SimulatedCalls.label(value.bid),
-          f"${value.mean}%.4f",
-          f"${value.stdErr}%.4f",
+          SimulatedCalls.decimal(value.mean),
+          SimulatedCalls.decimal(value.stdErr),
           value.bid == rule,
         ).mkString(",")
       )

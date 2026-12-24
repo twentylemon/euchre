@@ -6,17 +6,10 @@ import org.scalacheck.*
 import org.scalacheck.Arbitrary.*
 import org.scalacheck.Prop.*
 
+import java.util.Locale
 import scala.util.Random
 
 class SimulatedCallsTest extends UnitTest:
-
-  private val decisions =
-    for
-      cards <- deck
-      seat <- arbitrary[Seat]
-      dealer <- arbitrary[Seat]
-      round <- Gen.oneOf(1, 2)
-    yield Decision(seat, dealer, Cards.from(cards.take(Game.handSize)), cards(Game.handSize), round)
 
   private val reachable = arbitrary[Long].flatMap(seed =>
     Gen.oneOf(SimulatedCalls.sampleDecisions(1, RuleBidder.tuned, Random(seed)).map(_._1))
@@ -240,6 +233,16 @@ class SimulatedCallsTest extends UnitTest:
     SimulatedCalls.kind(None) shouldBe SimulatedCalls.Kind.Pass
     SimulatedCalls.kind(Some(Call(Suit.Hearts))) shouldBe SimulatedCalls.Kind.Partner
     SimulatedCalls.kind(Some(Call(Suit.Hearts, alone = true))) shouldBe SimulatedCalls.Kind.Alone
+  }
+
+  test("decimals have a point in every locale") {
+    val locale = Locale.getDefault
+    val written =
+      try
+        Locale.setDefault(Locale.GERMANY)
+        SimulatedCalls.decimal(-1.38)
+      finally Locale.setDefault(locale)
+    written shouldBe "-1.3800"
   }
 
   test("Game.deck deals the hands back") {
