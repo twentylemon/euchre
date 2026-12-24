@@ -1,0 +1,125 @@
+package org.lemon.euchre
+
+import org.lemon.euchre.strategies.*
+
+import java.nio.file.{Files, Path}
+import scala.collection.parallel.CollectionConverters.*
+import scala.jdk.CollectionConverters.*
+
+/** A decision with the simulated points of each option, and the bid `RuleBidder.tuned` made. */
+final case class Example(decision: Decision, values: Seq[BidValue], ruleBid: Option[Call])
+
+object LearnedCalls:
+  private val dealer = Seat.Down
+
+  private def parseBid(label: String): Option[Call] =
+    Option.when(label != "pass")(Call(Suit.values.find(_.symbol == label.head).get, alone = label.endsWith(" alone")))
+
+  /** Reads `runOracleData`'s output, header included. Only positions are recorded, so the dealer is always `Down`. */
+  def parse(lines: Iterator[String]): Seq[Example] =
+    val cards = Card.all.map(card => card.toString -> card).toMap
+    lines
+      .drop(1)
+      .map(_.split(","))
+      .toVector
+      .groupBy(_(0).toInt)
+      .toVector
+      .sortBy(_._1)
+      .map { (_, rows) =>
+        val Array(_, round, position, _, bits, upCard, _*) = rows.head: @unchecked
+        val values = rows.map(row => BidValue(parseBid(row(6)), row(7).toDouble, row(8).toDouble))
+        val seat = dealer.offset(position.toInt)
+        Example(
+          Decision(seat, dealer, Cards.fromBits(bits.toInt), cards(upCard), round.toInt),
+          values,
+          parseBid(rows.find(_(9).toBoolean).get(6)),
+        )
+      }
+
+  def read(path: String): Seq[Example] = parse(Files.readAllLines(Path.of(path)).asScala.iterator)
+
+  /** Least squares with an L2 penalty of `ridge` on every weight but the first, the intercept. */
+  def leastSquares(rows: Seq[(Vector[Double], Double)], ridge: Double): Vector[Double] =
+    val size = rows.head._1.size
+    val system = Array.tabulate(size, size + 1)((i, j) => if i == j && i > 0 then ridge else 0.0)
+    rows.foreach((x, y) =>
+      for i <- 0 until size if x(i) != 0 do
+        for j <- 0 until size do system(i)(j) += x(i) * x(j)
+        system(i)(size) += x(i) * y
+    )
+    solve(system)
+
+  /** Gauss-Jordan elimination on an augmented matrix, which it overwrites. The normal equations are symmetric and
+    * positive definite, so it needs no pivoting.
+    */
+  private def solve(system: Array[Array[Double]]): Vector[Double] =
+    val size = system.length
+    for column <- 0 until size do
+      val pivotRow = system(column)
+      for row <- 0 until size if row != column do
+        val factor = system(row)(column) / pivotRow(column)
+        for j <- column to size do system(row)(j) -= factor * pivotRow(j)
+    Vector.tabulate(size)(i => system(i)(size) / system(i)(i))
+
+  def fit(examples: Seq[Example], ridge: Double): LearnedBidder =
+    val rows =
+      for
+        example <- examples
+        value <- example.values
+      yield LearnedBidder.Key.of(example.decision, value.bid) ->
+        (BidFeatures(example.decision, value.bid), value.mean)
+    LearnedBidder(rows.groupMap(_._1)(_._2).par.mapValues(leastSquares(_, ridge)).seq.toMap)
+
+  /** `bidder`'s mean points per hand over `other`, and its game win rate, with each seeded deal played both ways. */
+  def headToHead(bidder: Bidder, other: Bidder, player: Player, games: Int, seed: Long): (Double, Double) =
+    val (challenger, defender) = (Composite("bidder", bidder, player), Composite("other", other, player))
+    val sides = Seq(
+      Tournament.run(Matchup(challenger, defender, games), seed) -> Team.UpDown,
+      Tournament.run(Matchup(defender, challenger, games), seed) -> Team.LeftRight,
+    )
+    val margin = sides.map((result, team) => result.totalScore(team) - result.totalScore(team.other)).sum
+    val hands = sides.map(_._1.games.map(_.hands.size).sum).sum
+    (margin.toDouble / hands, sides.map(_.gameWins(_)).sum.toDouble / (2 * games))
+
+/** Fits `LearnedBidder` to `runOracleData`'s output, writes its weights, and compares its bids with the best simulated
+  * ones on a held-out dataset: `runLearnedFit <train.csv> <test.csv> <weights.csv> [ridge=1]`.
+  */
+@main
+def runLearnedFit(args: String*): Unit =
+  val (train, test) = (LearnedCalls.read(args(0)), LearnedCalls.read(args(1)))
+  val ridge = args.lift(3).fold(1.0)(_.toDouble)
+  def compare(bids: Seq[Option[Call]]) = SimulatedCalls.compare(test.map(_.values), bids)
+  def row(name: String, bids: Seq[Option[Call]]) =
+    val (agree, regret) = compare(bids)
+    println(f"| $name | ${100 * agree}%.1f%% | $regret%.4f |")
+  println("| bidder | picks the best simulated bid | regret per decision |")
+  println("| --- | ---: | ---: |")
+  row("RuleBidder.tuned", test.map(_.ruleBid))
+  Seq(8, 4, 2, 1).foreach(fraction =>
+    val examples = train.take(train.size / fraction)
+    val bidder = LearnedCalls.fit(examples, ridge)
+    row(s"LearnedBidder, ${examples.size} decisions", test.map(example => bidder.best(example.decision)))
+    if fraction == 1 then Files.write(Path.of(args(2)), bidder.toCsv.asJava)
+  )
+
+/** Plays `LearnedBidder.fitted` against the other bidders with PartnerHighLow, and against `RuleBidder.tuned` with
+  * each trick-play strategy: `runLearnedMatch [games=10000] [oracleGames=1000] [seed=1]`.
+  */
+@main
+def runLearnedMatch(args: String*): Unit =
+  val games = args.lift(0).fold(10000)(_.toInt)
+  val oracleGames = args.lift(1).fold(1000)(_.toInt)
+  val seed = args.lift(2).fold(1L)(_.toLong)
+  def row(name: String, other: Bidder, player: Player, games: Int) =
+    val (points, wins) = LearnedCalls.headToHead(LearnedBidder.fitted, other, player, games, seed)
+    println(f"| $name | ${2 * games} | $points%+.3f | ${100 * wins}%.1f%% |")
+  def header(name: String) =
+    println(s"| $name | games | points per hand | game wins |")
+    println("| --- | ---: | ---: | ---: |")
+  header("LearnedBidder against")
+  row("StuckDealer", StuckDealer, PartnerHighLow, games)
+  row("RuleBidder.tuned", RuleBidder.tuned, PartnerHighLow, games)
+  row("OracleBidder(100)", OracleBidder(100), PartnerHighLow, oracleGames)
+  println()
+  header("against RuleBidder.tuned, both playing")
+  Strategies.all.foreach(player => row(player.name, RuleBidder.tuned, player, games))

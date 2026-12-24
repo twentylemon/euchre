@@ -10,14 +10,6 @@ import scala.util.Random
 
 class SimulatedCallsTest extends UnitTest:
 
-  private val decisions =
-    for
-      cards <- deck
-      seat <- arbitrary[Seat]
-      dealer <- arbitrary[Seat]
-      round <- Gen.oneOf(1, 2)
-    yield Decision(seat, dealer, Cards.from(cards.take(Game.handSize)), cards(Game.handSize), round)
-
   private val reachable = arbitrary[Long].flatMap(seed =>
     Gen.oneOf(SimulatedCalls.sampleDecisions(1, RuleBidder.tuned, Random(seed)).map(_._1))
   )

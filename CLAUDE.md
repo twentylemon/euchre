@@ -15,7 +15,8 @@ Euchre strategy simulations in Scala 3 (sbt 2). The 2015 paper is in `paper/` an
   - `BiddingStats`, which reports on how calls turn out and replays stuck deals with each legal suit
   - `RuleSweep`, self-play tuning of `RuleBidder`'s thresholds
   - `SimulatedCalls`, which values each bid open at a `Decision` by playing it out on sampled deals consistent with the earlier passes
-- `strategies/` holds the paper's agents, plus `RuleBidder` (rule-based bidding on `HandStrength`) and `OracleBidder` (the best simulated bid, slow). `Strategies.all` lists the paper's agents. Bidding is mixed in (`extends Strategy, StuckDealer`) and trick play composes other strategies (`PartnerHighLow.play(view)`), not inheritance.
+  - `LearnedCalls`, which reads `SimulatedCalls`' dataset, fits `LearnedBidder` to it, and plays bidders head to head
+- `strategies/` holds the paper's agents, plus `RuleBidder` (rule-based bidding on `HandStrength`), `OracleBidder` (the best simulated bid, slow) and `LearnedBidder` (linear models of the simulated points on `BidFeatures`). `LearnedBidder.fitted` reads its weights from `src/main/resources/learned-bidder.csv`. Refit them whenever `BidFeatures` or `RuleBidder.tuned` changes. `Strategies.all` lists the paper's agents. Bidding is mixed in (`extends Strategy, StuckDealer`) and trick play composes other strategies (`PartnerHighLow.play(view)`), not inheritance.
 - Tests in `src/test/scala/...` extend `UnitTest` (`AnyFunSuite` with `Matchers` and `Checkers`, 1000 successful property cases). `Generators` has the `Arbitrary` instances, `parse("A♥")`, and `spyHand`, which plays a hand with random bidding and records every `PlayView`.
 
 ## Commands
@@ -26,6 +27,7 @@ Euchre strategy simulations in Scala 3 (sbt 2). The 2015 paper is in `paper/` an
 - Tournament: `sbt "runMain org.lemon.euchre.runTournament 10001 1 5"`. MonteCarlo takes about 30 s a game.
 - Bidding report: `sbt "runMain org.lemon.euchre.runBiddingStats 10000 1 PartnerHighLow rule"` (the last argument is `stuck` or `rule`). Rule bidding against the stuck dealer: `runRuleCallers 10000 1`.
 - Simulated calls: `runSimulatedCalls 500 2000 1` reports on sample counts and on the rule bidder against the oracle. `runOracleData 5000 200 1 oracle.csv` writes the dataset, and `runOracleMatch 1000 100 1` plays the oracle against the rule bidder. All three take tens of minutes.
+- Learned caller: `runOracleData 8000 50 2 train.csv` writes the training set (under an hour) and `runOracleData 5000 200 1 test.csv` the held-out one. `runLearnedFit train.csv test.csv src/main/resources/learned-bidder.csv` fits the weights in under a minute. `runLearnedMatch 10000 1000 1` plays the result against the other bidders.
 - Sweep: `runRuleSweep 4000 2 1 0.01` takes over an hour. Run long jobs outside sbt, with `sbt package` and then `java -cp <the coursier jars>:<the package jar> org.lemon.euchre.runRuleSweep ...`, so the sbt server stays free.
 - A running `runMain` holds the sbt server, so other sbt commands queue behind it.
 - Keep long-running output out of `/tmp`, which gets purged.

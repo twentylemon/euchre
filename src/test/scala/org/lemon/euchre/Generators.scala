@@ -33,6 +33,15 @@ object Generators:
 
   val nonEmptyCards: Gen[Cards] = Gen.choose(1, Cards.all.bits).map(Cards.fromBits)
 
+  /** Any seat's bid in either round, whether or not real bidders would have passed before it. */
+  val decisions: Gen[Decision] =
+    for
+      cards <- deck
+      seat <- arbitrary[Seat]
+      dealer <- arbitrary[Seat]
+      round <- Gen.oneOf(1, 2)
+    yield Decision(seat, dealer, Cards.from(cards.take(Game.handSize)), cards(Game.handSize), round)
+
   def parse(card: String): Card = Card.all.find(_.toString == card).get
   def cards(cards: String): Cards = Cards.from(cards.split(" ").map(parse))
 
