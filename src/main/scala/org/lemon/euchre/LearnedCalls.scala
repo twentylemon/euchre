@@ -91,14 +91,9 @@ object LearnedCalls:
 
   /** `bidder`'s mean points per hand over `other`, and its game win rate, with each seeded deal played both ways. */
   def headToHead(bidder: Bidder, other: Bidder, player: Player, games: Int, seed: Long): (Double, Double) =
-    val (challenger, defender) = (Composite("bidder", bidder, player), Composite("other", other, player))
-    val sides = Seq(
-      Tournament.run(Matchup(challenger, defender, games), seed) -> Team.UpDown,
-      Tournament.run(Matchup(defender, challenger, games), seed) -> Team.LeftRight,
-    )
-    val margin = sides.map((result, team) => result.totalScore(team) - result.totalScore(team.other)).sum
-    val hands = sides.map(_._1.games.map(_.hands.size).sum).sum
-    (margin.toDouble / hands, sides.map(_.gameWins(_)).sum.toDouble / (2 * games))
+    val result =
+      Tournament.headToHead(Composite("bidder", bidder, player), Composite("other", other, player), games, seed)
+    (result.pointsPerHand, result.gameWins)
 
 /** Fits `LearnedBidder` to `runOracleData`'s output, writes its weights, and compares its bids with the best simulated
   * ones on a held-out dataset: `runLearnedFit <train.csv> <test.csv> <weights.csv> [ridge=1]`.

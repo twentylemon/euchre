@@ -12,6 +12,7 @@ Euchre strategy simulations in Scala 3 (sbt 2). The 2015 paper is in `paper/` an
   - `Strategy`, which is a `Bidder` and a `Player`. `StuckDealer` is the paper's bidding. `Composite` pairs any bidder with any trick player.
   - `Game`, the engine, which validates every call and play
   - `Tournament`, the paper's matchups
+  - `CallingTournament`, the paper's strategies against each other with both teams bidding alike, for each of its `bidders`
   - `BiddingStats`, which reports on how calls turn out and replays stuck deals with each legal suit
   - `RuleSweep`, self-play tuning of `RuleBidder`'s thresholds
   - `SimulatedCalls`, which values each bid open at a `Decision` by playing it out on sampled deals consistent with the earlier passes
@@ -27,6 +28,7 @@ Euchre strategy simulations in Scala 3 (sbt 2). The 2015 paper is in `paper/` an
 - `sbt a b` only runs `a`, so write `sbt "a; b"`.
 - Format: `sbt "scalafmtAll; scalafmtSbt"`. CI runs `scalafmtCheckAll; scalafmtSbtCheck`.
 - Tournament: `sbt "runMain org.lemon.euchre.runTournament 10001 1 5"`. MonteCarlo takes about 30 s a game.
+- Tournament with real bidding: `runCallingTournament 5000 1 all` takes about 35 minutes. The last two arguments pick one bidder (`stuck`, `rule` or `aware`) and a comma-separated list of players.
 - Bidding report: `sbt "runMain org.lemon.euchre.runBiddingStats 10000 1 PartnerHighLow rule"` (the last argument is `stuck` or `rule`). Rule bidding against the stuck dealer: `runRuleCallers 10000 1`.
 - Simulated calls: `runSimulatedCalls 500 2000 1` reports on sample counts and on the rule bidder against the oracle. `runOracleData 5000 200 1 oracle.csv` writes the dataset, and `runOracleMatch 1000 100 1` plays the oracle against the rule bidder. All three take tens of minutes.
 - Learned caller: `runOracleData 8000 50 2 train.csv` writes the training set (under an hour) and `runOracleData 5000 200 1 test.csv` the held-out one. `runLearnedFit train.csv test.csv src/main/resources/learned-bidder.csv` fits the weights in under a minute. `runLearnedMatch 10000 1000 1` plays the result against the other bidders.
