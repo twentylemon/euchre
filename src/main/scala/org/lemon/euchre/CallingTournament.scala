@@ -4,12 +4,6 @@ import org.lemon.euchre.strategies.*
 
 import scala.collection.parallel.CollectionConverters.*
 
-/** @param pointsPerHand a strategy's net points per hand, negative if the other scored more
-  * @param gameWins the share of games it won
-  */
-final case class HeadToHead(pointsPerHand: Double, gameWins: Double):
-  def flipped: HeadToHead = HeadToHead(-pointsPerHand, 1 - gameWins)
-
 /** Every trick player against every other, all bidding alike.
   *
   * @param results how each pair's first player did against its second, for every ordered pair
@@ -37,21 +31,11 @@ object CallingTournament:
   val bidders: Seq[(String, Bidder)] =
     Seq("stuck" -> StuckDealer, "rule" -> RuleBidder.tuned, "aware" -> ScoreAwareBidder.fitted)
 
-  /** Plays `games` seeded games from each side, so both strategies get the same deals. */
-  def headToHead(strategy: Strategy, other: Strategy, games: Int, seed: Long): HeadToHead =
-    val sides = Seq(
-      Tournament.run(Matchup(strategy, other, games), seed) -> Team.UpDown,
-      Tournament.run(Matchup(other, strategy, games), seed) -> Team.LeftRight,
-    )
-    val margin = sides.map((result, team) => result.totalScore(team) - result.totalScore(team.other)).sum
-    val hands = sides.map(_._1.games.map(_.hands.size).sum).sum
-    HeadToHead(margin.toDouble / hands, sides.map(_.gameWins(_)).sum.toDouble / (2 * games))
-
   def play(players: Seq[Strategy], bidder: Bidder, games: Int, seed: Long): Standings =
     val entrants = players.map(player => Composite(player.name, bidder, player))
     val results = entrants.combinations(2).toSeq.par
       .flatMap { case Seq(first, second) =>
-        val result = headToHead(first, second, games, seed)
+        val result = Tournament.headToHead(first, second, games, seed)
         Seq((first.name, second.name) -> result, (second.name, first.name) -> result.flipped)
       }
       .seq

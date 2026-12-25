@@ -92,7 +92,7 @@ object LearnedCalls:
   /** `bidder`'s mean points per hand over `other`, and its game win rate, with each seeded deal played both ways. */
   def headToHead(bidder: Bidder, other: Bidder, player: Player, games: Int, seed: Long): (Double, Double) =
     val result =
-      CallingTournament.headToHead(Composite("bidder", bidder, player), Composite("other", other, player), games, seed)
+      Tournament.headToHead(Composite("bidder", bidder, player), Composite("other", other, player), games, seed)
     (result.pointsPerHand, result.gameWins)
 
 /** Fits `LearnedBidder` to `runOracleData`'s output, writes its weights, and compares its bids with the best simulated

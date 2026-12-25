@@ -19,9 +19,9 @@ class CallingTournamentTest extends UnitTest:
     check(
       forAll(arbitrary[Long]) { seed =>
         val (first, second) = (Composite("a", RuleBidder.tuned, High), Composite("b", RuleBidder.tuned, Low))
-        val result = CallingTournament.headToHead(first, second, 5, seed)
-        val other = CallingTournament.headToHead(second, first, 5, seed).flipped
-        CallingTournament.headToHead(first, first, 5, seed) == HeadToHead(0, 0.5) &&
+        val result = Tournament.headToHead(first, second, 5, seed)
+        val other = Tournament.headToHead(second, first, 5, seed).flipped
+        Tournament.headToHead(first, first, 5, seed) == HeadToHead(0, 0.5) &&
         math.abs(result.gameWins - other.gameWins) < 1e-9 &&
         math.abs(result.pointsPerHand - other.pointsPerHand) < 1e-9
       },
@@ -31,7 +31,7 @@ class CallingTournamentTest extends UnitTest:
 
   test("head to head favours the first strategy when it's better") {
     val (good, bad) = (Composite("good", StuckDealer, PartnerHighLow), Composite("bad", StuckDealer, Low))
-    val result = CallingTournament.headToHead(good, bad, 200, 1)
+    val result = Tournament.headToHead(good, bad, 200, 1)
     result.gameWins should be > 0.8
     result.pointsPerHand should be > 0.0
   }
@@ -60,7 +60,7 @@ class CallingTournamentTest extends UnitTest:
     val pairs = for a <- players; b <- players if a != b yield (a.name, b.name)
     played.results.keySet shouldBe pairs.toSet
     for a <- players; b <- players if a != b do
-      val expected = CallingTournament
+      val expected = Tournament
         .headToHead(Composite("a", RuleBidder.tuned, a), Composite("b", RuleBidder.tuned, b), 20, 3)
       val result = played.results(a.name, b.name)
       result.gameWins shouldBe expected.gameWins +- 1e-9

@@ -24,6 +24,12 @@ final case class MatchupResult(matchup: Matchup, games: Seq[GameResult]):
       s"totalScores${teams(totalScore)}",
     )).mkString("\n")
 
+/** @param pointsPerHand a strategy's net points per hand, negative if the other scored more
+  * @param gameWins the share of games it won
+  */
+final case class HeadToHead(pointsPerHand: Double, gameWins: Double):
+  def flipped: HeadToHead = HeadToHead(-pointsPerHand, 1 - gameWins)
+
 object Tournament:
   /** The matchups from the paper, each strategy against every simpler one. */
   def matchups(games: Int, monteCarloGames: Int): Seq[Matchup] =
@@ -45,6 +51,16 @@ object Tournament:
   def run(matchup: Matchup, seed: Long): MatchupResult =
     val game = Game(Seat.values.map(seat => seat -> matchup.strategy(seat)).toMap, Random(seed))
     MatchupResult(matchup, Seq.fill(matchup.games)(game.playGame()))
+
+  /** Plays `games` seeded games from each side, so both strategies get the same deals. */
+  def headToHead(strategy: Strategy, other: Strategy, games: Int, seed: Long): HeadToHead =
+    val sides = Seq(
+      run(Matchup(strategy, other, games), seed) -> Team.UpDown,
+      run(Matchup(other, strategy, games), seed) -> Team.LeftRight,
+    )
+    val margin = sides.map((result, team) => result.totalScore(team) - result.totalScore(team.other)).sum
+    val hands = sides.map(_._1.games.map(_.hands.size).sum).sum
+    HeadToHead(margin.toDouble / hands, sides.map(_.gameWins(_)).sum.toDouble / (2 * games))
 
 /** Runs the paper's tournament: `runTournament [games=10001] [seed=1] [monteCarloGames=5]`. */
 @main
