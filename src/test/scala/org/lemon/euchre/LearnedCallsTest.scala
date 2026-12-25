@@ -13,16 +13,8 @@ class LearnedCallsTest extends UnitTest:
 
   private val fitted = LearnedBidder.fitted
 
-  private val keys =
-    for
-      round <- Seq(1, 2)
-      position <- 1 to 4
-      kind <- Kind.values
-      if !(round == 1 && position == 2 && kind == Kind.Partner) && !(round == 2 && position == 4 && kind == Kind.Pass)
-    yield LearnedBidder.Key(round, position, kind)
-
   private def weightsOf(value: LearnedBidder.Key => Double) =
-    LearnedBidder(keys.map(key =>
+    LearnedBidder(modelKeys.map(key =>
       key -> (value(key) +: Vector.fill(BidFeatures.names(key.round, key.kind).size - 1)(0.0))
     ).toMap)
 
@@ -145,7 +137,7 @@ class LearnedCallsTest extends UnitTest:
   }
 
   test("the fitted weights cover every kind of bid, and survive a round trip") {
-    fitted.models.keySet shouldBe keys.toSet
+    fitted.models.keySet shouldBe modelKeys.toSet
     LearnedBidder.fromCsv(fitted.toCsv) shouldBe fitted
     LearnedBidder.fromCsv(fitted.toCsv.reverse) shouldBe fitted
   }
@@ -236,7 +228,11 @@ class LearnedCallsTest extends UnitTest:
   test("fit recovers a bidder from its own predictions") {
     val rng = Random(1)
     val examples = SimulatedCalls.sampleDecisions(1500, StuckDealer, rng).map((decision, bid) =>
-      Example(decision, decision.options.map(option => BidValue(option, fitted.predict(decision, option), 0)), bid)
+      Example(
+        decision,
+        decision.options.map(option => BidValue(option, fitted.predict(decision, option), 0, Map.empty)),
+        bid
+      )
     )
     val refitted = LearnedCalls.fit(examples, 1e-6)
     val errors =
@@ -244,7 +240,7 @@ class LearnedCallsTest extends UnitTest:
         example <- examples
         value <- example.values
       yield math.abs(refitted.predict(example.decision, value.bid) - value.mean)
-    refitted.models.keySet shouldBe keys.toSet
+    refitted.models.keySet shouldBe modelKeys.toSet
     errors.max should be < 0.01
   }
 
@@ -261,19 +257,28 @@ class LearnedCallsTest extends UnitTest:
           (decision.round, decision.position, decision.hand, decision.upCard)
         example.values.map(_.bid) shouldBe decision.options
         example.ruleBid shouldBe rule
+        example.values.foreach(_.outcomes.values.sum shouldBe 1.0 +- 1e-9)
       }
     finally out.delete()
   }
 
   test("parse reads each value's mean and standard error") {
     val lines = Seq(
-      "decision,round,position,hand,hand_bits,up_card,bid,mean,std_err,rule_bid",
-      "0,1,1,9♥ T♦ J♥ Q♣ K♠,98882,A♠,pass,-1.3800,0.1410,true",
-      "0,1,1,9♥ T♦ J♥ Q♣ K♠,98882,A♠,♠ alone,-1.6200,0.0714,false",
+      "decision,round,position,hand,hand_bits,up_card,bid,mean,std_err,rule_bid,-4,-2,-1,1,2,4",
+      "0,1,1,9♥ T♦ J♥ Q♣ K♠,98882,A♠,pass,-1.3800,0.1410,true,0.1,0.5,0.2,0.2,0,0",
+      "0,1,1,9♥ T♦ J♥ Q♣ K♠,98882,A♠,♠ alone,-1.6200,0.0714,false,0,0.9,0,0.05,0,0.05",
     )
     LearnedCalls.parse(lines.iterator) shouldBe Seq(Example(
       Decision(Seat.Left, Seat.Down, cards("9♥ T♦ J♥ Q♣ K♠"), parse("A♠"), 1),
-      Seq(BidValue(None, -1.38, 0.141), BidValue(Some(Call(Suit.Spades, alone = true)), -1.62, 0.0714)),
+      Seq(
+        BidValue(None, -1.38, 0.141, Map(-4 -> 0.1, -2 -> 0.5, -1 -> 0.2, 1 -> 0.2, 2 -> 0.0, 4 -> 0.0)),
+        BidValue(
+          Some(Call(Suit.Spades, alone = true)),
+          -1.62,
+          0.0714,
+          Map(-4 -> 0.0, -2 -> 0.9, -1 -> 0.0, 1 -> 0.05, 2 -> 0.0, 4 -> 0.05)
+        ),
+      ),
       None,
     ))
   }

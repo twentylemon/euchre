@@ -4,7 +4,15 @@ import scala.util.Random
 
 final case class Call(trump: Suit, alone: Boolean = false)
 
-final case class BidView(seat: Seat, dealer: Seat, hand: Cards, upCard: Card, rng: Random):
+/** @param score the points before this hand, from `seat`'s side */
+final case class BidView(
+    seat: Seat,
+    dealer: Seat,
+    hand: Cards,
+    upCard: Card,
+    rng: Random,
+    score: Score = Score.start,
+):
   def isDealer: Boolean = seat == dealer
   def position: Int = seat.position(dealer)
 

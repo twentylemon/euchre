@@ -30,7 +30,10 @@ object LearnedCalls:
       .sortBy(_._1)
       .map { (_, rows) =>
         val Array(_, round, position, _, bits, upCard, _*) = rows.head: @unchecked
-        val values = rows.map(row => BidValue(parseBid(row(6)), row(7).toDouble, row(8).toDouble))
+        val values = rows.map(row =>
+          val outcomes = WinChance.outcomes.zip(row.drop(10).map(_.toDouble)).toMap
+          BidValue(parseBid(row(6)), row(7).toDouble, row(8).toDouble, outcomes)
+        )
         val seat = dealer.offset(position.toInt)
         Example(
           Decision(seat, dealer, Cards.fromBits(bits.toInt), cards(upCard), round.toInt),
