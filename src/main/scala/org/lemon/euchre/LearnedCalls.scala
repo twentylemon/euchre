@@ -152,3 +152,26 @@ def runLearnedMatch(args: String*): Unit =
   println()
   header("against RuleBidder.tuned, both playing")
   Strategies.all.foreach(player => row(player.name, RuleBidder.tuned, player, games))
+
+/** Plays the bidders against each other with every seat playing tricks like `SimulatedPlayer(playSamples)`, or like
+  * `PartnerHighLow` if that's 0: `runBidderMatch [games=2000] [playSamples=20] [seed=1]`.
+  */
+@main
+def runBidderMatch(args: String*): Unit =
+  val games = args.lift(0).fold(2000)(_.toInt)
+  val player = SimulatedPlayer.orPartnerHighLow(args.lift(1).fold(20)(_.toInt))
+  val seed = args.lift(2).fold(1L)(_.toLong)
+  val sizes = Tournament.chunks(games, 50)
+  println("| bidder | against | games | points per hand | game wins |")
+  println("| --- | --- | ---: | ---: | ---: |")
+  Seq[(String, Bidder, String, Bidder)](
+    ("RuleBidder.tuned", RuleBidder.tuned, "StuckDealer", StuckDealer),
+    ("LearnedBidder", LearnedBidder.fitted, "RuleBidder.tuned", RuleBidder.tuned),
+    ("ScoreAwareBidder", ScoreAwareBidder.fitted, "LearnedBidder", LearnedBidder.fitted),
+  ).foreach { (name, bidder, otherName, other) =>
+    val results = sizes.zipWithIndex.par
+      .map((size, i) => (size, LearnedCalls.headToHead(bidder, other, player, size, seed + i)))
+      .seq
+    def mean(f: ((Double, Double)) => Double) = results.map((size, result) => size * f(result)).sum / games
+    println(f"| $name | $otherName | ${2 * games} | ${mean(_._1)}%+.3f | ${100 * mean(_._2)}%.1f%% |")
+  }

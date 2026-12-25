@@ -245,13 +245,17 @@ class LearnedCallsTest extends UnitTest:
     errors.max should be < 0.01
   }
 
-  test("parse reads back what runOracleData writes, simulated with either bidder") {
+  test("parse reads back what runOracleData writes, simulated with either bidder and player") {
     val out = java.io.File.createTempFile("oracle", ".csv")
     val weights = java.io.File.createTempFile("weights", ".csv")
     try
       java.nio.file.Files.write(weights.toPath, fitted.toCsv.asJava)
       LearnedCalls.readWeights(weights.getPath) shouldBe fitted
-      Seq(Seq.empty -> RuleBidder.tuned, Seq(weights.getPath) -> fitted).foreach { (extra, bidder) =>
+      Seq(
+        (Seq.empty, RuleBidder.tuned, PartnerHighLow),
+        (Seq(weights.getPath), fitted, PartnerHighLow),
+        (Seq("rule", "2"), RuleBidder.tuned, SimulatedPlayer(2)),
+      ).foreach { (extra, bidder, player) =>
         runOracleData((Seq("8", "3", "3", out.getPath) ++ extra)*)
         val examples = LearnedCalls.read(out.getPath)
         val rng = Random(3)
@@ -264,7 +268,7 @@ class LearnedCallsTest extends UnitTest:
           example.values.map(_.bid) shouldBe decision.options
           example.bid shouldBe bid
           example.values.foreach(_.outcomes.values.sum shouldBe 1.0 +- 1e-3)
-          val values = SimulatedCalls.evaluate(decision, 3, bidder, PartnerHighLow, rng)
+          val values = SimulatedCalls.evaluate(decision, 3, bidder, player, rng)
           example.values.zip(values).foreach((read, value) => read.mean shouldBe value.mean +- 1e-3)
         }
       }
