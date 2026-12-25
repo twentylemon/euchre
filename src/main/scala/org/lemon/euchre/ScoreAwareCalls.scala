@@ -32,9 +32,9 @@ object ScoreAwareCalls:
   /** Plays `games` seeded games from each side, split into independent chunks that run in parallel. */
   def winRate(bidder: Bidder, other: Bidder, player: Player, games: Int, seed: Long): Double =
     val chunks = 50
-    (0 until chunks).par
-      .map(chunk => LearnedCalls.headToHead(bidder, other, player, games / chunks, seed * chunks + chunk)._2)
-      .sum / chunks
+    Tournament.chunks(games, chunks).zipWithIndex.par
+      .map((size, chunk) => size * LearnedCalls.headToHead(bidder, other, player, size, seed * chunks + chunk)._2)
+      .sum / games
 
   val reportScores: Seq[Score] =
     Seq(Score(0, 0), Score(5, 5), Score(9, 5), Score(5, 9), Score(8, 8), Score(9, 8), Score(8, 9), Score(9, 9))

@@ -262,6 +262,14 @@ class LearnedCallsTest extends UnitTest:
     finally out.delete()
   }
 
+  test("parse refuses a dataset without the outcome columns") {
+    val lines = Seq(
+      "decision,round,position,hand,hand_bits,up_card,bid,mean,std_err,rule_bid",
+      "0,1,1,9♥ T♦ J♥ Q♣ K♠,98882,A♠,pass,-1.3800,0.1410,true",
+    )
+    an[IllegalArgumentException] should be thrownBy LearnedCalls.parse(lines.iterator)
+  }
+
   test("parse reads each value's mean and standard error") {
     val lines = Seq(
       "decision,round,position,hand,hand_bits,up_card,bid,mean,std_err,rule_bid,-4,-2,-1,1,2,4",

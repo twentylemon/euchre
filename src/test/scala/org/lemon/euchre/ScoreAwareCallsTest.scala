@@ -181,6 +181,21 @@ class ScoreAwareCallsTest extends UnitTest:
       1 - WinChance.selfPlay(Score(9, 9), weDeal = true) +- 1e-9
   }
 
+  test("chunks are near-equal, and add up to every game") {
+    check(forAll(Gen.choose(1, 500), Gen.choose(1, 60)) { (games, count) =>
+      val sizes = Tournament.chunks(games, count)
+      sizes.sum == games && sizes.size == math.min(games, count) && sizes.min > 0 && sizes.max - sizes.min <= 1
+    })
+    an[IllegalArgumentException] should be thrownBy Tournament.chunks(0, 50)
+  }
+
+  test("win rates count every game, however few") {
+    for games <- Seq(1, 7, 60) do
+      val wins = 2 * games * ScoreAwareCalls.winRate(fitted, StuckDealer, PartnerHighLow, games, 1)
+      wins shouldBe math.round(wins).toDouble +- 1e-6
+      wins should (be > 0.0 and be <= 2.0 * games)
+  }
+
   test("win rates are even against itself and complementary") {
     ScoreAwareCalls.winRate(fitted, fitted, PartnerHighLow, 100, 1) shouldBe 0.5
     val ahead = ScoreAwareCalls.winRate(fitted, StuckDealer, PartnerHighLow, 100, 1)

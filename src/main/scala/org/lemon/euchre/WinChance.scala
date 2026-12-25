@@ -63,10 +63,10 @@ def runWinChance(args: String*): Unit =
   val seed = args.lift(1).fold(1L)(_.toLong)
   val player = Composite("learned", LearnedBidder.fitted, PartnerHighLow)
   val chunks = 100
-  val hands = (0 until chunks).par
-    .flatMap(chunk =>
+  val hands = Tournament.chunks(games, chunks).zipWithIndex.par
+    .flatMap((size, chunk) =>
       val game = Game(Seat.values.map(_ -> player).toMap, Random(seed * chunks + chunk))
-      Seq.fill(games / chunks)(game.playGame()).flatMap(_.hands)
+      Seq.fill(size)(game.playGame()).flatMap(_.hands)
     )
     .seq
   val dealing = WinChance.dealing(hands)

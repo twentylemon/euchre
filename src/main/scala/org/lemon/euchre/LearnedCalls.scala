@@ -24,6 +24,12 @@ object LearnedCalls:
     lines
       .drop(1)
       .map(_.split(","))
+      .tapEach(row =>
+        require(
+          row.size == 10 + WinChance.outcomes.size,
+          s"${row.size} columns, without the share of each outcome: write the dataset again with runOracleData"
+        )
+      )
       .toVector
       .groupBy(_(0).toInt)
       .toVector
