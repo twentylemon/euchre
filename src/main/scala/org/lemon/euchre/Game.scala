@@ -104,13 +104,16 @@ final class Game(strategies: Map[Seat, Strategy], rng: Random):
     ).toMap
 
     val playNanos = collection.mutable.Map.from(Seat.values.map(_ -> 0L))
-    def playTrick(state: (Map[Seat, Cards], Map[Seat, Knowledge], Seat))
-        : (Map[Seat, Cards], Map[Seat, Knowledge], Seat) =
-      val (hands, knowledge, leader) = state
+    val firstLeader = Iterator.iterate(dealer.next)(_.next).find(active.contains).get
+    val auction = Auction(dealer, upCard, round, score)
+    def playTrick(state: (Map[Seat, Cards], Map[Seat, Knowledge], Vector[Trick]))
+        : (Map[Seat, Cards], Map[Seat, Knowledge], Vector[Trick]) =
+      val (hands, knowledge, tricks) = state
+      val leader = tricks.lastOption.fold(firstLeader)(_.winner)
       val seats = (0 until Seat.values.size).map(leader.offset).filter(active.contains)
       val (trick, finalHands, finalKnowledge) =
         seats.foldLeft((Trick(call.trump), hands, knowledge)) { case ((trick, hands, knowledge), seat) =>
-          val view = PlayView(seat, hands(seat), trick, caller, call.alone, knowledge(seat), rng)
+          val view = PlayView(seat, hands(seat), trick, caller, call.alone, knowledge(seat), rng, auction, tricks)
           val start = System.nanoTime()
           val card = strategies(seat).play(view)
           playNanos(seat) += System.nanoTime() - start
@@ -124,16 +127,10 @@ final class Game(strategies: Map[Seat, Strategy], rng: Random):
             knowledge.view.mapValues(_.observe(seat, card, trick)).toMap
           )
         }
-      (finalHands, finalKnowledge, trick.winner)
+      (finalHands, finalKnowledge, tricks :+ trick)
 
-    val leader = Iterator.iterate(dealer.next)(_.next).find(active.contains).get
-    val winners = Iterator
-      .iterate((hands, knowledge, leader))(playTrick)
-      .drop(1)
-      .take(handSize)
-      .map(_._3)
-      .toSeq
-    val tricks = Team.values.map(team => team -> winners.count(_.team == team)).toMap
+    val (_, _, played) = Iterator.iterate((hands, knowledge, Vector.empty[Trick]))(playTrick).drop(handSize).next()
+    val tricks = Team.values.map(team => team -> played.count(_.winner.team == team)).toMap
 
     val callingTeam = caller.team
     val callerPoints = points(tricks(callingTeam), call.alone)

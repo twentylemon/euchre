@@ -13,13 +13,15 @@ Euchre strategy simulations in Scala 3 (sbt 2). The 2015 paper is in `paper/` an
   - `Game`, the engine, which validates every call and play
   - `Tournament`, the paper's matchups
   - `CallingTournament`, the paper's strategies against each other with both teams bidding alike, for each of its `bidders`
+  - `SampledDeal`, one random way the cards a seat can't see could lie, and whether it fits the bidding
+  - `CardPlay`, which compares two trick players on the same deals and the same bidding
   - `BiddingStats`, which reports on how calls turn out and replays stuck deals with each legal suit
   - `RuleSweep`, self-play tuning of `RuleBidder`'s thresholds
   - `SimulatedCalls`, which values each bid open at a `Decision` by playing it out on sampled deals consistent with the earlier passes
   - `LearnedCalls`, which reads `SimulatedCalls`' dataset, fits `LearnedBidder` to it, and plays bidders head to head
   - `WinChance`, each team's chance of winning the game from any `Score`. `WinChance.selfPlay` holds the hand outcomes it's built from.
   - `ScoreAwareCalls`, which fits `ScoreAwareBidder` to the same dataset and compares it with the bidders that ignore the score
-- `strategies/` holds the paper's agents, plus `RuleBidder` (rule-based bidding on `HandStrength`), `OracleBidder` (the best simulated bid, slow) and `LearnedBidder` (linear models of the simulated points on `BidFeatures`). `LearnedBidder.fitted` reads its weights from `src/main/resources/learned-bidder.csv`. `ScoreAwareBidder` predicts the chance of each outcome instead and bids for the best `WinChance`, with its weights in `score-aware-bidder.csv`. Refit both whenever `BidFeatures` or `RuleBidder.tuned` changes. `Strategies.all` lists the paper's agents. Bidding is mixed in (`extends Strategy, StuckDealer`) and trick play composes other strategies (`PartnerHighLow.play(view)`), not inheritance.
+- `strategies/` holds the paper's agents, plus `RuleBidder` (rule-based bidding on `HandStrength`), `OracleBidder` (the best simulated bid, slow) and `LearnedBidder` (linear models of the simulated points on `BidFeatures`). `LearnedBidder.fitted` reads its weights from `src/main/resources/learned-bidder.csv`. `ScoreAwareBidder` predicts the chance of each outcome instead and bids for the best `WinChance`, with its weights in `score-aware-bidder.csv`. Refit both whenever `BidFeatures` or `RuleBidder.tuned` changes. `SimulatedPlayer` plays tricks by simulating the rest of the hand, optionally only on deals that fit the bidding. `Strategies.all` lists the paper's agents. Bidding is mixed in (`extends Strategy, StuckDealer`) and trick play composes other strategies (`PartnerHighLow.play(view)`), not inheritance.
 - Tests in `src/test/scala/...` extend `UnitTest` (`AnyFunSuite` with `Matchers` and `Checkers`, 1000 successful property cases). `Generators` has the `Arbitrary` instances, `parse("A♥")`, and `spyHand`, which plays a hand with random bidding and records every `PlayView`.
 
 ## Commands
@@ -29,6 +31,7 @@ Euchre strategy simulations in Scala 3 (sbt 2). The 2015 paper is in `paper/` an
 - Format: `sbt "scalafmtAll; scalafmtSbt"`. CI runs `scalafmtCheckAll; scalafmtSbtCheck`.
 - Tournament: `sbt "runMain org.lemon.euchre.runTournament 10001 1 5"`. MonteCarlo takes about 30 s a game.
 - Tournament with real bidding: `runCallingTournament 5000 1 all` takes about 35 minutes. The last two arguments pick one bidder (`stuck`, `rule` or `aware`) and a comma-separated list of players.
+- Simulated card play: `runCardPlay 6000 50 1 rule 1500` compares `SimulatedPlayer` with the paper's best players, by points per hand and in full games. It takes over half an hour, and hours with `aware`, which is slow to replay.
 - Bidding report: `sbt "runMain org.lemon.euchre.runBiddingStats 10000 1 PartnerHighLow rule"` (the last argument is `stuck` or `rule`). Rule bidding against the stuck dealer: `runRuleCallers 10000 1`.
 - Simulated calls: `runSimulatedCalls 500 2000 1` reports on sample counts and on the rule bidder against the oracle. `runOracleData 5000 200 1 oracle.csv` writes the dataset, and `runOracleMatch 1000 100 1` plays the oracle against the rule bidder. All three take tens of minutes.
 - Learned caller: `runOracleData 8000 50 2 train.csv` writes the training set (under an hour) and `runOracleData 5000 200 1 test.csv` the held-out one. `runLearnedFit train.csv test.csv src/main/resources/learned-bidder.csv` fits the weights in under a minute. `runLearnedMatch 10000 1000 1` plays the result against the other bidders.

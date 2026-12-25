@@ -33,30 +33,9 @@ object MonteCarlo:
   private val maxAttempts = 100
   private val numSeats = Seat.values.size
 
-  /** Cards a seat is publicly known to hold (the dealer's up card) are dealt to it first. The dealer may have
-    * discarded the up card, so they're only dealt while the seat has room for them.
-    *
-    * @return a hand for each seat consistent with `view.knowledge`, with this seat's actual hand, if one is found
-    */
+  /** @return a hand for each seat consistent with `view.knowledge`, with this seat's actual hand, if one is found */
   def deal(view: PlayView): Option[Vector[Cards]] =
-    val knowledge = view.knowledge
-    val others = Seat.values.filter(_ != view.seat).sortBy(knowledge.possible(_).size)
-    def handSize(seat: Seat) = view.hand.size - (if view.trick.cardOf(seat).isDefined then 1 else 0)
-    def attempt(): Option[Vector[Cards]] =
-      val hands = Vector.fill(numSeats)(Cards.empty).updated(view.seat.ordinal, view.hand)
-      val start = Option(view.rng.shuffle(knowledge.unseen.toSeq) -> hands)
-      others.foldLeft(start)((state, seat) =>
-        state.flatMap((pool, hands) =>
-          val possible = knowledge.possible(seat)
-          val known = Cards.from((possible & knowledge.seen).iterator.take(handSize(seat)))
-          val (taken, rest) = pool.partition(possible.contains)
-          val need = handSize(seat) - known.size
-          Option.when(taken.size >= need)(
-            (taken.drop(need) ++ rest, hands.updated(seat.ordinal, known ++ Cards.from(taken.take(need))))
-          )
-        )
-      ).map(_._2)
-    Iterator.continually(attempt()).take(maxAttempts).collectFirst { case Some(hands) => hands }
+    Iterator.continually(SampledDeal(view)).take(maxAttempts).collectFirst { case Some(deal) => deal.hands }
 
   def score(view: PlayView, hands: Vector[Cards], card: Card): Int =
     val me = view.seat
