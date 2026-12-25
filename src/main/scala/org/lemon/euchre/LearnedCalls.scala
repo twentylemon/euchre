@@ -6,8 +6,8 @@ import java.nio.file.{Files, Path}
 import scala.collection.parallel.CollectionConverters.*
 import scala.jdk.CollectionConverters.*
 
-/** A decision with the simulated points of each option, and the bid `RuleBidder.tuned` made. */
-final case class Example(decision: Decision, values: Seq[BidValue], ruleBid: Option[Call])
+/** A decision with the simulated points of each option, and the bid made by the bidder it was simulated with. */
+final case class Example(decision: Decision, values: Seq[BidValue], bid: Option[Call])
 
 object LearnedCalls:
   private val dealer = Seat.Down
@@ -49,6 +49,9 @@ object LearnedCalls:
       }
 
   def read(path: String): Seq[Example] = parse(Files.readAllLines(Path.of(path)).asScala.iterator)
+
+  /** @return a `LearnedBidder` with the weights `runLearnedFit` wrote to `path` */
+  def readWeights(path: String): LearnedBidder = LearnedBidder.fromCsv(Files.readAllLines(Path.of(path)).asScala.toSeq)
 
   /** Least squares with an L2 penalty of `ridge` on every weight but the first, the intercept. Fails if `ridge` is too
     * small to settle the weights of features that are never set, or that are combinations of others.
@@ -108,12 +111,24 @@ def runLearnedFit(args: String*): Unit =
     println(f"| $name | ${100 * agree}%.1f%% | $regret%.4f |")
   println("| bidder | picks the best simulated bid | regret per decision |")
   println("| --- | ---: | ---: |")
-  row("RuleBidder.tuned", test.map(_.ruleBid))
+  row("the bidder simulated with", test.map(_.bid))
   Seq(8, 4, 2, 1).foreach(fraction =>
     val examples = train.take(train.size / fraction)
     val bidder = LearnedCalls.fit(examples, ridge)
     row(s"LearnedBidder, ${examples.size} decisions", test.map(example => bidder.best(example.decision)))
     if fraction == 1 then Files.write(Path.of(args(2)), bidder.toCsv.asJava)
+  )
+
+/** Plays `LearnedBidder`s with the given weights against each other, both with PartnerHighLow:
+  * `runWeightsMatch <weights.csv> <other.csv> [games=50000] [seed=1]`.
+  */
+@main
+def runWeightsMatch(args: String*): Unit =
+  val (bidder, other) = (LearnedCalls.readWeights(args(0)), LearnedCalls.readWeights(args(1)))
+  val games = args.lift(2).fold(50000)(_.toInt)
+  val rate = ScoreAwareCalls.winRate(bidder, other, PartnerHighLow, games, args.lift(3).fold(1L)(_.toLong))
+  println(
+    f"${args(0)} vs ${args(1)}: ${100 * rate}%.2f%% ±${100 * math.sqrt(0.25 / (2 * games))}%.2f%% of ${2 * games} games"
   )
 
 /** Plays `LearnedBidder.fitted` against the other bidders with PartnerHighLow, and against `RuleBidder.tuned` with

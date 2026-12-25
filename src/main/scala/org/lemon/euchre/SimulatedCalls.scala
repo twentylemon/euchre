@@ -155,8 +155,9 @@ object SimulatedCalls:
   def best(values: Seq[BidValue], score: Score, weDeal: Boolean): Option[Call] =
     values.maxBy(value => WinChance.selfPlay.expected(value.outcomes, score, weDeal)).bid
 
-/** Writes the simulated value of every bid open at the decisions of `deals` deals bid with `RuleBidder.tuned`, as CSV:
-  * `runOracleData [deals=1000] [samples=200] [seed=1] [out=oracle.csv]`.
+/** Writes the simulated value of every bid open at the decisions of `deals` deals, as CSV:
+  * `runOracleData [deals=1000] [samples=200] [seed=1] [out=oracle.csv] [weights.csv]`. Every seat bids like
+  * `LearnedBidder` with the given weights, or like `RuleBidder.tuned` without. The `rule_bid` column marks that bidder's bid.
   */
 @main
 def runOracleData(args: String*): Unit =
@@ -164,12 +165,13 @@ def runOracleData(args: String*): Unit =
   val samples = args.lift(1).fold(200)(_.toInt)
   val seed = args.lift(2).fold(1L)(_.toLong)
   val out = PrintWriter(args.lift(3).getOrElse("oracle.csv"), "UTF-8")
+  val bidder = args.lift(4).fold[Bidder](RuleBidder.tuned)(LearnedCalls.readWeights)
   val rng = Random(seed)
-  val decisions = SimulatedCalls.sampleDecisions(deals, RuleBidder.tuned, rng)
+  val decisions = SimulatedCalls.sampleDecisions(deals, bidder, rng)
   out.println("decision,round,position,hand,hand_bits,up_card,bid,mean,std_err,rule_bid,"
     + WinChance.outcomes.mkString(","))
-  decisions.zipWithIndex.foreach { case ((decision, rule), i) =>
-    val values = SimulatedCalls.evaluate(decision, samples, RuleBidder.tuned, PartnerHighLow, rng)
+  decisions.zipWithIndex.foreach { case ((decision, made), i) =>
+    val values = SimulatedCalls.evaluate(decision, samples, bidder, PartnerHighLow, rng)
     values.foreach(value =>
       out.println(
         Seq(
@@ -182,7 +184,7 @@ def runOracleData(args: String*): Unit =
           SimulatedCalls.label(value.bid),
           SimulatedCalls.decimal(value.mean),
           SimulatedCalls.decimal(value.stdErr),
-          value.bid == rule,
+          value.bid == made,
         ).++(WinChance.outcomes.map(points => SimulatedCalls.decimal(value.outcomes(points)))).mkString(",")
       )
     )
