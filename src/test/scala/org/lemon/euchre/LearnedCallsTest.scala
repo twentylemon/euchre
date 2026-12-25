@@ -273,6 +273,16 @@ class LearnedCallsTest extends UnitTest:
       weights.delete()
   }
 
+  test("runOracleData leaves an existing dataset alone when it can't read the weights") {
+    val out = java.io.File.createTempFile("oracle", ".csv")
+    try
+      java.nio.file.Files.writeString(out.toPath, "kept")
+      a[java.nio.file.NoSuchFileException] should be thrownBy
+        runOracleData("1", "1", "1", out.getPath, out.getPath + ".missing")
+      java.nio.file.Files.readString(out.toPath) shouldBe "kept"
+    finally out.delete()
+  }
+
   test("parse refuses a dataset without the outcome columns") {
     val lines = Seq(
       "decision,round,position,hand,hand_bits,up_card,bid,mean,std_err,rule_bid",

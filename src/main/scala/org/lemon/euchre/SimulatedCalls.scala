@@ -164,8 +164,8 @@ def runOracleData(args: String*): Unit =
   val deals = args.lift(0).fold(1000)(_.toInt)
   val samples = args.lift(1).fold(200)(_.toInt)
   val seed = args.lift(2).fold(1L)(_.toLong)
-  val out = PrintWriter(args.lift(3).getOrElse("oracle.csv"), "UTF-8")
   val bidder = args.lift(4).fold[Bidder](RuleBidder.tuned)(LearnedCalls.readWeights)
+  val out = PrintWriter(args.lift(3).getOrElse("oracle.csv"), "UTF-8")
   val rng = Random(seed)
   val decisions = SimulatedCalls.sampleDecisions(deals, bidder, rng)
   out.println("decision,round,position,hand,hand_bits,up_card,bid,mean,std_err,rule_bid,"
