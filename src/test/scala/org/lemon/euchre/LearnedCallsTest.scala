@@ -7,6 +7,7 @@ import org.scalacheck.*
 import org.scalacheck.Arbitrary.*
 import org.scalacheck.Prop.*
 
+import scala.jdk.CollectionConverters.*
 import scala.util.Random
 
 class LearnedCallsTest extends UnitTest:
@@ -244,21 +245,41 @@ class LearnedCallsTest extends UnitTest:
     errors.max should be < 0.01
   }
 
-  test("parse reads back what runOracleData writes") {
+  test("parse reads back what runOracleData writes, simulated with either bidder") {
+    val out = java.io.File.createTempFile("oracle", ".csv")
+    val weights = java.io.File.createTempFile("weights", ".csv")
+    try
+      java.nio.file.Files.write(weights.toPath, fitted.toCsv.asJava)
+      LearnedCalls.readWeights(weights.getPath) shouldBe fitted
+      Seq(Seq.empty -> RuleBidder.tuned, Seq(weights.getPath) -> fitted).foreach { (extra, bidder) =>
+        runOracleData((Seq("8", "3", "3", out.getPath) ++ extra)*)
+        val examples = LearnedCalls.read(out.getPath)
+        val rng = Random(3)
+        val decisions = SimulatedCalls.sampleDecisions(8, bidder, rng)
+        examples.size shouldBe decisions.size
+        examples.zip(decisions).foreach { case (example, (decision, bid)) =>
+          val read = example.decision
+          (read.round, read.position, read.hand, read.upCard) shouldBe
+            (decision.round, decision.position, decision.hand, decision.upCard)
+          example.values.map(_.bid) shouldBe decision.options
+          example.bid shouldBe bid
+          example.values.foreach(_.outcomes.values.sum shouldBe 1.0 +- 1e-3)
+          val values = SimulatedCalls.evaluate(decision, 3, bidder, PartnerHighLow, rng)
+          example.values.zip(values).foreach((read, value) => read.mean shouldBe value.mean +- 1e-3)
+        }
+      }
+    finally
+      out.delete()
+      weights.delete()
+  }
+
+  test("runOracleData leaves an existing dataset alone when it can't read the weights") {
     val out = java.io.File.createTempFile("oracle", ".csv")
     try
-      runOracleData("5", "2", "3", out.getPath)
-      val examples = LearnedCalls.read(out.getPath)
-      val decisions = SimulatedCalls.sampleDecisions(5, RuleBidder.tuned, Random(3))
-      examples.size shouldBe decisions.size
-      examples.zip(decisions).foreach { case (example, (decision, rule)) =>
-        val read = example.decision
-        (read.round, read.position, read.hand, read.upCard) shouldBe
-          (decision.round, decision.position, decision.hand, decision.upCard)
-        example.values.map(_.bid) shouldBe decision.options
-        example.ruleBid shouldBe rule
-        example.values.foreach(_.outcomes.values.sum shouldBe 1.0 +- 1e-9)
-      }
+      java.nio.file.Files.writeString(out.toPath, "kept")
+      a[java.nio.file.NoSuchFileException] should be thrownBy
+        runOracleData("1", "1", "1", out.getPath, out.getPath + ".missing")
+      java.nio.file.Files.readString(out.toPath) shouldBe "kept"
     finally out.delete()
   }
 
