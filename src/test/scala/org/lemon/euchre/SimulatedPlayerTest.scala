@@ -23,14 +23,19 @@ class SimulatedPlayerTest extends UnitTest:
   /** Every view of one hand bid with `bidder` and played like `PartnerHighLow`, each with the cards everyone really
     * held at the time and the dealer's real discard, if they picked up.
     */
-  private def playedHand(bidder: Bidder, seed: Long, dealer: Seat): (HandResult, Seq[(PlayView, SampledDeal)]) =
+  private def playedHand(
+      bidder: Bidder,
+      seed: Long,
+      dealer: Seat,
+      score: Map[Team, Int] = Team.values.map(_ -> 0).toMap
+  ): (HandResult, Seq[(PlayView, SampledDeal)]) =
     val views = mutable.Buffer.empty[PlayView]
     val recorder = new Player:
       def play(view: PlayView): Card =
         views += view
         PartnerHighLow.play(view)
     val strategies = Seat.values.map(seat => seat -> Composite("recorder", bidder, recorder)).toMap
-    val result = Game(strategies, Random(seed)).playHand(dealer, Random(~seed).shuffle(Card.all))
+    val result = Game(strategies, Random(seed)).playHand(dealer, Random(~seed).shuffle(Card.all), score)
     val started = views.groupBy(_.seat).view.mapValues(_.head.hand).toMap
     val discard = started.get(dealer).flatMap(kept => (result.dealt(dealer) + result.upCard -- kept).toSeq.headOption)
     val deals = views.toSeq.map(view =>
@@ -45,7 +50,7 @@ class SimulatedPlayerTest extends UnitTest:
       val (result, views) = spyHand(PartnerHighLow, seed, dealer)
       views.forall(view =>
         val active = Seat.values.size - view.sittingOut.size
-        view.auction == Auction(dealer, result.upCard, result.round) &&
+        view.auction.dealer == dealer && view.auction.upCard == result.upCard && view.auction.round == result.round &&
         view.tricks.size == Game.handSize - view.hand.size &&
         view.tricks.forall(_.size == active) &&
         view.tricks.lastOption.forall(trick =>
@@ -91,7 +96,7 @@ class SimulatedPlayerTest extends UnitTest:
     )
     val knowledge =
       Knowledge(Seat.Down, Cards(x, y, z).complement, Seat.values.toVector.map(possible))
-    val auction = Auction(Seat.Right, parse("K♦"), 2)
+    val auction = Auction(Seat.Right, parse("K♦"), 2, Map.empty)
     val view =
       PlayView(
         Seat.Down,
@@ -117,6 +122,18 @@ class SimulatedPlayerTest extends UnitTest:
           val (_, deals) = playedHand(bidder, seed, dealer)
           deals.forall((view, deal) => deal.fitsBidding(view, bidder))
         )
+      },
+      minSuccessful(300)
+    )
+  }
+
+  test("the real deal fits score-aware bidding at any score") {
+    val points = Gen.choose(0, Game.winningScore - 1)
+    check(
+      forAll(arbitrary[Long], arbitrary[Seat], points, points) { (seed, dealer, upDown, leftRight) =>
+        val bidder = ScoreAwareBidder.fitted
+        val (_, deals) = playedHand(bidder, seed, dealer, Map(Team.UpDown -> upDown, Team.LeftRight -> leftRight))
+        deals.forall((view, deal) => deal.fitsBidding(view, bidder))
       },
       minSuccessful(300)
     )

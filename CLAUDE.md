@@ -31,7 +31,7 @@ Euchre strategy simulations in Scala 3 (sbt 2). The 2015 paper is in `paper/` an
 - Format: `sbt "scalafmtAll; scalafmtSbt"`. CI runs `scalafmtCheckAll; scalafmtSbtCheck`.
 - Tournament: `sbt "runMain org.lemon.euchre.runTournament 10001 1 5"`. MonteCarlo takes about 30 s a game.
 - Tournament with real bidding: `runCallingTournament 5000 1 all` takes about 35 minutes. The last two arguments pick one bidder (`stuck`, `rule` or `aware`) and a comma-separated list of players.
-- Simulated card play: `runCardPlay 6000 50 1 rule 1500` compares `SimulatedPlayer` with the paper's best players, by points per hand and in full games. It takes over half an hour, and longer with `aware`.
+- Simulated card play: `runCardPlay 6000 50 1 rule 1500` compares `SimulatedPlayer` with the paper's best players, by points per hand and in full games. It takes over half an hour, and hours with `aware`, which is slow to replay.
 - Bidding report: `sbt "runMain org.lemon.euchre.runBiddingStats 10000 1 PartnerHighLow rule"` (the last argument is `stuck` or `rule`). Rule bidding against the stuck dealer: `runRuleCallers 10000 1`.
 - Simulated calls: `runSimulatedCalls 500 2000 1` reports on sample counts and on the rule bidder against the oracle. `runOracleData 5000 200 1 oracle.csv` writes the dataset, and `runOracleMatch 1000 100 1` plays the oracle against the rule bidder. All three take tens of minutes.
 - Learned caller: `runOracleData 8000 50 2 train.csv` writes the training set (under an hour) and `runOracleData 5000 200 1 test.csv` the held-out one. `runLearnedFit train.csv test.csv src/main/resources/learned-bidder.csv` fits the weights in under a minute. `runLearnedMatch 10000 1000 1` plays the result against the other bidders.

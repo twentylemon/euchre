@@ -62,7 +62,7 @@ class StrategyTest extends UnitTest:
       false,
       knowledge,
       scala.util.Random(0),
-      Auction(Seat.Up, parse("9♠"), 1),
+      Auction(Seat.Up, parse("9♠"), 1, Map.empty),
       Vector.empty
     )
     PartnerHighLow.play(view) shouldBe parse("T♥")

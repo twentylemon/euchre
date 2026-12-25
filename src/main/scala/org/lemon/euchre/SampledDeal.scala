@@ -10,11 +10,11 @@ final case class SampledDeal(hands: Vector[Cards], rest: Seq[Card], weight: Doub
 
   /** @return whether every other seat still playing would have bid, and discarded, as it did if it bid like `bidder` */
   def fitsBidding(view: PlayView, bidder: Bidder): Boolean =
-    val Auction(dealer, upCard, round) = view.auction
+    val Auction(dealer, upCard, round, _) = view.auction
 
     def held(seat: Seat): Cards = hands(seat.ordinal) ++ Cards.from((view.tricks :+ view.trick).flatMap(_.cardOf(seat)))
 
-    def bidView(seat: Seat, hand: Cards) = BidView(seat, dealer, hand, upCard, view.rng)
+    def bidView(seat: Seat, hand: Cards) = BidView(seat, dealer, hand, upCard, view.rng, view.auction.score(seat))
 
     /** The dealer's hand before the pickup, if they'd have discarded what the deal says they did. */
     def beforePickup: Option[Cards] =

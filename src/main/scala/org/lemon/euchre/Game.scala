@@ -105,7 +105,7 @@ final class Game(strategies: Map[Seat, Strategy], rng: Random):
 
     val playNanos = collection.mutable.Map.from(Seat.values.map(_ -> 0L))
     val firstLeader = Iterator.iterate(dealer.next)(_.next).find(active.contains).get
-    val auction = Auction(dealer, upCard, round)
+    val auction = Auction(dealer, upCard, round, score)
     def playTrick(state: (Map[Seat, Cards], Map[Seat, Knowledge], Vector[Trick]))
         : (Map[Seat, Cards], Map[Seat, Knowledge], Vector[Trick]) =
       val (hands, knowledge, tricks) = state
