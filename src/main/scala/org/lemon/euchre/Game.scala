@@ -58,14 +58,14 @@ final class Game(strategies: Map[Seat, Strategy], rng: Random):
     def loop(dealer: Seat, hands: Vector[HandResult], score: Map[Team, Int]): GameResult =
       if score.values.exists(_ >= winningScore) then GameResult(hands, score)
       else
-        val hand = playHand(dealer, rng.shuffle(Card.all))
+        val hand = playHand(dealer, rng.shuffle(Card.all), score)
         loop(dealer.next, hands :+ hand, score.updated(hand.scoringTeam, score(hand.scoringTeam) + hand.points))
     loop(Seat.fromOrdinal(rng.nextInt(Seat.values.size)), Vector.empty, Team.values.map(_ -> 0).toMap)
 
   /** @return the caller, their call and the round it was made in */
-  private def bid(dealer: Seat, dealt: Map[Seat, Cards], upCard: Card): (Seat, Call, Int) =
+  private def bid(dealer: Seat, dealt: Map[Seat, Cards], upCard: Card, scoreFor: Seat => Score): (Seat, Call, Int) =
     val order = biddingOrder(dealer)
-    def view(seat: Seat) = BidView(seat, dealer, dealt(seat), upCard, rng)
+    def view(seat: Seat) = BidView(seat, dealer, dealt(seat), upCard, rng, scoreFor(seat))
     def firstCall(seats: Seq[Seat], bid: (Strategy, BidView) => Option[Call]) =
       seats.iterator
         .map(seat => seat -> bid(strategies(seat), view(seat)))
@@ -81,16 +81,18 @@ final class Game(strategies: Map[Seat, Strategy], rng: Random):
         require(call.trump != upCard.suit, s"$seat called ${call.trump} after $upCard was turned down")
         (seat, call, 2)
 
-  def playHand(dealer: Seat, deck: Seq[Card]): HandResult =
+  def playHand(dealer: Seat, deck: Seq[Card], score: Map[Team, Int] = Map.empty.withDefaultValue(0)): HandResult =
+    def scoreFor(seat: Seat) = Score(score(seat.team), score(seat.team.other))
     val dealt = biddingOrder(dealer).zip(deck.grouped(handSize).map(Cards.from)).toMap
     val upCard = deck(Seat.values.size * handSize)
-    val (caller, call, round) = bid(dealer, dealt, upCard)
+    val (caller, call, round) = bid(dealer, dealt, upCard, scoreFor)
 
     val sittingOut = Option.when(call.alone)(caller.partner)
     val pickedUp = round == 1 && !sittingOut.contains(dealer)
     val discard = Option.when(pickedUp) {
       val withUpCard = dealt(dealer) + upCard
-      val card = strategies(dealer).discard(BidView(dealer, dealer, withUpCard, upCard, rng), call.trump)
+      val card =
+        strategies(dealer).discard(BidView(dealer, dealer, withUpCard, upCard, rng, scoreFor(dealer)), call.trump)
       require(withUpCard.contains(card), s"$dealer discarded $card, which isn't in ${withUpCard.mkString(" ")}")
       card
     }

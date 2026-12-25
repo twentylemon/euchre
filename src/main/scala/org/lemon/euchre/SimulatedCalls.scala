@@ -10,6 +10,7 @@ import scala.util.Random
 /** `seat`'s bid in `round`, holding `hand` as dealt, after every earlier bid of the deal was a pass. */
 final case class Decision(seat: Seat, dealer: Seat, hand: Cards, upCard: Card, round: Int):
   def position: Int = seat.position(dealer)
+  def weDeal: Boolean = seat.team == dealer.team
 
   /** @return the bids open to `seat`, a pass (`None`) first if it may pass */
   def options: Seq[Option[Call]] =
@@ -43,8 +44,11 @@ final case class Forced(bids: Map[Int, Option[Call]], others: Bidder) extends Bi
   def stickTrump(view: BidView): Call = bids.get(2).flatten.getOrElse(others.stickTrump(view))
   def discard(view: BidView, trump: Suit): Card = others.discard(view, trump)
 
-/** The expected points to the bidder's team of bidding `bid`, over the sampled deals. */
-final case class BidValue(bid: Option[Call], mean: Double, stdErr: Double)
+/** The expected points to the bidder's team of bidding `bid`, over the sampled deals.
+  *
+  * @param outcomes the share of the deals worth each of `WinChance.outcomes` to the bidder's team
+  */
+final case class BidValue(bid: Option[Call], mean: Double, stdErr: Double, outcomes: Map[Int, Double])
 
 object SimulatedCalls:
   private val maxAttempts = 10_000
@@ -98,7 +102,8 @@ object SimulatedCalls:
         val mean = scores.sum / samples
         val variance =
           if samples < 2 then 0 else scores.map(score => (score - mean) * (score - mean)).sum / (samples - 1)
-        BidValue(bid, mean, math.sqrt(variance / samples))
+        val outcomes = WinChance.outcomes.map(points => points -> scores.count(_ == points).toDouble / samples).toMap
+        BidValue(bid, mean, math.sqrt(variance / samples), outcomes)
       )
       .seq
 
@@ -146,6 +151,10 @@ object SimulatedCalls:
 
   def best(values: Seq[BidValue]): Option[Call] = values.maxBy(_.mean).bid
 
+  /** @return the bid that gives the bidder's team the best chance of winning the game from `score` */
+  def best(values: Seq[BidValue], score: Score, weDeal: Boolean): Option[Call] =
+    values.maxBy(value => WinChance.selfPlay.expected(value.outcomes, score, weDeal)).bid
+
 /** Writes the simulated value of every bid open at the decisions of `deals` deals bid with `RuleBidder.tuned`, as CSV:
   * `runOracleData [deals=1000] [samples=200] [seed=1] [out=oracle.csv]`.
   */
@@ -157,7 +166,8 @@ def runOracleData(args: String*): Unit =
   val out = PrintWriter(args.lift(3).getOrElse("oracle.csv"), "UTF-8")
   val rng = Random(seed)
   val decisions = SimulatedCalls.sampleDecisions(deals, RuleBidder.tuned, rng)
-  out.println("decision,round,position,hand,hand_bits,up_card,bid,mean,std_err,rule_bid")
+  out.println("decision,round,position,hand,hand_bits,up_card,bid,mean,std_err,rule_bid,"
+    + WinChance.outcomes.mkString(","))
   decisions.zipWithIndex.foreach { case ((decision, rule), i) =>
     val values = SimulatedCalls.evaluate(decision, samples, RuleBidder.tuned, PartnerHighLow, rng)
     values.foreach(value =>
@@ -173,7 +183,7 @@ def runOracleData(args: String*): Unit =
           SimulatedCalls.decimal(value.mean),
           SimulatedCalls.decimal(value.stdErr),
           value.bid == rule,
-        ).mkString(",")
+        ).++(WinChance.outcomes.map(points => SimulatedCalls.decimal(value.outcomes(points)))).mkString(",")
       )
     )
     out.flush()

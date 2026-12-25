@@ -1,5 +1,6 @@
 package org.lemon.euchre
 
+import org.lemon.euchre.SimulatedCalls.Kind
 import org.lemon.euchre.strategies.*
 import org.scalacheck.*
 import org.scalacheck.Arbitrary.*
@@ -41,6 +42,15 @@ object Generators:
       dealer <- arbitrary[Seat]
       round <- Gen.oneOf(1, 2)
     yield Decision(seat, dealer, Cards.from(cards.take(Game.handSize)), cards(Game.handSize), round)
+
+  /** The key of every model a fitted bidder needs. */
+  val modelKeys: Seq[LearnedBidder.Key] =
+    for
+      round <- Seq(1, 2)
+      position <- 1 to 4
+      kind <- Kind.values
+      if !(round == 1 && position == 2 && kind == Kind.Partner) && !(round == 2 && position == 4 && kind == Kind.Pass)
+    yield LearnedBidder.Key(round, position, kind)
 
   def parse(card: String): Card = Card.all.find(_.toString == card).get
   def cards(cards: String): Cards = Cards.from(cards.split(" ").map(parse))

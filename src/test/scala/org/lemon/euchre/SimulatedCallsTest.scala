@@ -148,7 +148,8 @@ class SimulatedCallsTest extends UnitTest:
           )
           val mean = points.sum / 3.0
           val spread = math.sqrt(points.map(point => (point - mean) * (point - mean)).sum / 2)
-          math.abs(value.mean - mean) < 1e-9 && math.abs(value.stdErr - spread / math.sqrt(3)) < 1e-9
+          math.abs(value.mean - mean) < 1e-9 && math.abs(value.stdErr - spread / math.sqrt(3)) < 1e-9 &&
+          WinChance.outcomes.forall(outcome => value.outcomes(outcome) == points.count(_ == outcome) / 3.0)
         )
       },
       minSuccessful(100)
@@ -180,6 +181,47 @@ class SimulatedCallsTest extends UnitTest:
     val hearts = cards("J♥ J♦ A♥ K♥ Q♥")
     OracleBidder(20).callTrump(view.copy(hand = hearts)) shouldBe Some(Call(Suit.Hearts, alone = true))
     OracleBidder(20).stickTrump(view.copy(seat = Seat.Down, hand = hearts)) shouldBe Call(Suit.Hearts, alone = true)
+  }
+
+  test("the score decides between a safe point and a risky march") {
+    val safe = BidValue(Some(Call(Suit.Spades)), 0.9, 0, Map(-2 -> 0.0, 1 -> 1.0))
+    val risky = BidValue(Some(Call(Suit.Spades, alone = true)), 1.0, 0, Map(-2 -> 0.5, 4 -> 0.5))
+    val values = Seq(safe, risky)
+    SimulatedCalls.best(values) shouldBe risky.bid
+    for weDeal <- Seq(true, false) do
+      SimulatedCalls.best(values, Score(9, 9), weDeal) shouldBe safe.bid
+      SimulatedCalls.best(values, Score(9, 0), weDeal) shouldBe safe.bid
+      SimulatedCalls.best(values, Score(6, 9), weDeal) shouldBe risky.bid
+  }
+
+  test("who deals next decides between a sure point and an even chance to win now") {
+    val sure = BidValue(Some(Call(Suit.Spades)), 1.0, 0, Map(1 -> 1.0))
+    val gamble = BidValue(Some(Call(Suit.Spades, alone = true)), 0.0, 0, Map(-2 -> 0.5, 2 -> 0.5))
+    SimulatedCalls.best(Seq(sure, gamble), Score(8, 9), weDeal = true) shouldBe gamble.bid
+    SimulatedCalls.best(Seq(sure, gamble), Score(8, 9), weDeal = false) shouldBe sure.bid
+  }
+
+  test("a team deals when either of its seats does") {
+    check(forAll(decisions)(decision =>
+      decision.weDeal == (decision.seat == decision.dealer || decision.seat == decision.dealer.partner)
+    ))
+  }
+
+  test("a score-aware oracle bids for the game, from the score in its view") {
+    check(
+      forAll(decisions, arbitrary[Long], Gen.choose(0, 9), Gen.choose(0, 9)) { (decision, seed, us, them) =>
+        val score = Score(us, them)
+        val view = BidView(decision.seat, decision.dealer, decision.hand, decision.upCard, Random(seed), score)
+        val oracle = OracleBidder(4, scoreAware = true)
+        val bid =
+          if decision.round == 1 then oracle.orderUp(view)
+          else if decision.seat == decision.dealer then Some(oracle.stickTrump(view))
+          else oracle.callTrump(view)
+        val values = SimulatedCalls.evaluate(decision, 4, RuleBidder.tuned, PartnerHighLow, Random(seed))
+        bid == SimulatedCalls.best(values, score, decision.seat.team == decision.dealer.team)
+      },
+      minSuccessful(200)
+    )
   }
 
   test("the oracle bids legally") {
@@ -219,8 +261,8 @@ class SimulatedCallsTest extends UnitTest:
 
   test("compare counts agreement with the best bid, and the points given up") {
     val reference = Seq(
-      Seq(BidValue(None, 0.5, 0), BidValue(Some(Call(Suit.Spades)), 1.0, 0)),
-      Seq(BidValue(None, 0.2, 0), BidValue(Some(Call(Suit.Hearts)), -1.0, 0)),
+      Seq(BidValue(None, 0.5, 0, Map.empty), BidValue(Some(Call(Suit.Spades)), 1.0, 0, Map.empty)),
+      Seq(BidValue(None, 0.2, 0, Map.empty), BidValue(Some(Call(Suit.Hearts)), -1.0, 0, Map.empty)),
     )
     SimulatedCalls.compare(reference, Seq(None, None)) shouldBe (0.5, 0.25)
     SimulatedCalls.compare(reference, Seq(Some(Call(Suit.Spades)), None)) shouldBe (1.0, 0.0)

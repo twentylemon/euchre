@@ -147,6 +147,45 @@ class GameTest extends UnitTest:
     )
   }
 
+  test("bidders see the score from their own side") {
+    check(
+      forAll(arbitrary[Long]) { seed =>
+        val views = collection.mutable.Buffer.empty[BidView]
+        object Recorder extends RandomBidder:
+          override def orderUp(view: BidView): Option[Call] =
+            views += view
+            super.orderUp(view)
+          override def discard(view: BidView, trump: Suit): Card =
+            views += view
+            super.discard(view, trump)
+        val strategy = Composite("recorder", Recorder, Low)
+        val hands = Game(Seat.values.map(_ -> strategy).toMap, Random(seed)).playGame().hands
+        val before = hands.scanLeft(Map.empty[Team, Int].withDefaultValue(0))((score, hand) =>
+          score.updated(hand.scoringTeam, score(hand.scoringTeam) + hand.points)
+        )
+        val expected = hands.zip(before).flatMap((hand, score) =>
+          views.filter(view =>
+            view.dealer == hand.dealer && view.upCard == hand.upCard && view.seat != hand.dealer
+              && view.hand == hand.dealt(view.seat)
+          ).map(view =>
+            view.score == Score(score(view.seat.team), score(view.seat.team.other))
+          )
+        )
+        val dealers = views.filter(view => view.seat == view.dealer && view.hand.size == 6)
+        expected.nonEmpty && expected.forall(identity) &&
+        dealers.forall(view =>
+          hands.zip(before).exists((hand, score) =>
+            hand.dealer == view.seat && hand.upCard == view.upCard && view.hand == hand.dealt(
+              hand.dealer
+            ) + hand.upCard &&
+              view.score == Score(score(view.seat.team), score(view.seat.team.other))
+          )
+        )
+      },
+      minSuccessful(100)
+    )
+  }
+
   test("the same seed plays the same game") {
     check(
       forAll(arbitrary[Long]) { seed =>

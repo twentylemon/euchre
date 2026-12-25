@@ -74,6 +74,12 @@ object BidFeatures:
     if decision.round == 1 && decision.seat == decision.dealer then RuleBidder.pickUp(decision.hand, decision.upCard)
     else decision.hand
 
+  /** @return the decision's options without lone calls that hold no trump, where a fitted model only extrapolates */
+  def sensibleOptions(decision: Decision): Seq[Option[Call]] =
+    decision.options.filter(_.forall(call =>
+      !call.alone || callingHand(decision).filter(_.isTrump(call.trump)).nonEmpty
+    ))
+
   private def call(decision: Decision, trump: Suit): Seq[Double] =
     val hand = suit(callingHand(decision), trump)
     if decision.round == 1 then hand ++ upCard(decision.upCard)
@@ -86,20 +92,15 @@ object BidFeatures:
     (1.0 +: bid.fold(pass(decision))(bid => call(decision, bid.trump))).toVector
 
 /** Bids the option predicted to win the bidder's team the most points. Each round, seat and kind of bid has its own
-  * linear model of the points on `BidFeatures`, fitted to `SimulatedCalls`. Never goes alone without a trump, where the models only extrapolate. Discards like `RuleBidder`.
+  * linear model of the points on `BidFeatures`, fitted to `SimulatedCalls`. Never goes alone without a trump. Discards like `RuleBidder`.
   */
 final case class LearnedBidder(models: Map[LearnedBidder.Key, Vector[Double]]) extends Bidder:
   def predict(decision: Decision, bid: Option[Call]): Double =
     val weights = models(LearnedBidder.Key.of(decision, bid))
     weights.iterator.zip(BidFeatures(decision, bid)).map(_ * _).sum
 
-  private def holdsTrump(decision: Decision, trump: Suit): Boolean =
-    BidFeatures.callingHand(decision).filter(_.isTrump(trump)).nonEmpty
-
   def best(decision: Decision): Option[Call] =
-    decision.options
-      .filter(_.forall(call => !call.alone || holdsTrump(decision, call.trump)))
-      .maxBy(predict(decision, _))
+    BidFeatures.sensibleOptions(decision).maxBy(predict(decision, _))
 
   def orderUp(view: BidView): Option[Call] = best(Decision.of(view, 1))
   def callTrump(view: BidView): Option[Call] = best(Decision.of(view, 2))

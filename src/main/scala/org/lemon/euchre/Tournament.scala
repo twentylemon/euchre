@@ -36,6 +36,12 @@ object Tournament:
     val rest = ladder.drop(3).zipWithIndex.flatMap((strategy, i) => ladder.take(i + 3).map(Matchup(strategy, _, games)))
     simple ++ rest :+ Matchup(MonteCarlo(), PartnerHighLow, monteCarloGames)
 
+  /** @return the sizes of up to `count` near-equal chunks that add up to `games`, for playing in parallel */
+  def chunks(games: Int, count: Int): Seq[Int] =
+    require(games > 0, s"can't play $games games")
+    val used = math.min(games, count)
+    Seq.tabulate(used)(i => games / used + (if i < games % used then 1 else 0))
+
   def run(matchup: Matchup, seed: Long): MatchupResult =
     val game = Game(Seat.values.map(seat => seat -> matchup.strategy(seat)).toMap, Random(seed))
     MatchupResult(matchup, Seq.fill(matchup.games)(game.playGame()))
