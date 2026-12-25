@@ -16,6 +16,13 @@ final case class BidView(
   def isDealer: Boolean = seat == dealer
   def position: Int = seat.position(dealer)
 
+/** The public facts of a finished auction, besides the call itself.
+  *
+  * @param round 1 if the up card's suit was ordered up, 2 if trump was called after it was turned down
+  */
+final case class Auction(dealer: Seat, upCard: Card, round: Int)
+
+/** @param tricks the hand's completed tricks, in order */
 final case class PlayView(
     seat: Seat,
     hand: Cards,
@@ -24,6 +31,8 @@ final case class PlayView(
     alone: Boolean,
     knowledge: Knowledge,
     rng: Random,
+    auction: Auction,
+    tricks: Vector[Trick],
 ):
   def trump: Suit = trick.trump
   def partner: Seat = seat.partner

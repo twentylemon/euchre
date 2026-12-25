@@ -54,7 +54,17 @@ class StrategyTest extends UnitTest:
     val trick = Trick(Suit.Spades) :+ (Seat.Down -> parse("A♥")) :+ (Seat.Left -> parse("9♥"))
     val hand = cards("K♥ T♥ 9♠")
     val knowledge = Knowledge.start(Seat.Up, hand, parse("9♦"), None, None)
-    val view = PlayView(Seat.Up, hand, trick, Seat.Right, false, knowledge, scala.util.Random(0))
+    val view = PlayView(
+      Seat.Up,
+      hand,
+      trick,
+      Seat.Right,
+      false,
+      knowledge,
+      scala.util.Random(0),
+      Auction(Seat.Up, parse("9♠"), 1),
+      Vector.empty
+    )
     PartnerHighLow.play(view) shouldBe parse("T♥")
     HighLow.play(view.copy(seat = Seat.Right, trick = trick :+ (Seat.Up -> parse("Q♥")))) shouldBe parse("T♥")
   }
