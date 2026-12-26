@@ -19,8 +19,20 @@ class RuleBidderTest extends UnitTest:
       orderUp <- Gen.listOfN(4, Gen.choose(0.0, 4.0))
       call <- Gen.listOfN(3, Gen.choose(0.0, 4.0))
       next <- Gen.choose(-1.0, 1.0)
-      alone <- Gen.choose(2.0, 6.0)
-    yield RuleBidder(HandStrength(offAce, void), orderUp, call, next, alone)
+      alone <- Gen.choose(0.0, 6.0)
+      opponentsAlone <- arbitrary[Boolean]
+      shareFromEight <- arbitrary[Boolean]
+      lighterAtNine <- Gen.choose(0.0, 1.0)
+    yield RuleBidder(
+      HandStrength(offAce, void),
+      orderUp,
+      call,
+      next,
+      alone,
+      opponentsAlone,
+      shareFromEight,
+      lighterAtNine
+    )
 
   private def bidder(orderUp: Double = 0, call: Double = 0, next: Double = 0, alone: Double = Double.PositiveInfinity) =
     RuleBidder(weights, Seq.fill(4)(orderUp), Seq.fill(3)(call), next, alone)
@@ -147,6 +159,76 @@ class RuleBidderTest extends UnitTest:
     bidder(alone = strength).callTrump(view(Seat.Left, Seat.Down, hand, "9♥")) shouldBe Some(Call(Suit.Spades, true))
     bidder(alone = strength - 1).orderUp(view(Seat.Left, Seat.Down, hand, "9♠")) shouldBe Some(Call(Suit.Spades, true))
     bidder(alone = strength + 1).orderUp(view(Seat.Left, Seat.Down, hand, "9♠")) shouldBe Some(Call(Suit.Spades))
+  }
+
+  private val scores =
+    for
+      us <- Gen.choose(0, 9)
+      them <- Gen.choose(0, 9)
+    yield Score(us, them)
+
+  private def bids(rules: RuleBidder, view: BidView): Seq[Option[Call]] =
+    Seq(rules.orderUp(view), if view.isDealer then Some(rules.stickTrump(view)) else rules.callTrump(view))
+
+  private val views =
+    for
+      cards <- deck
+      dealer <- arbitrary[Seat]
+      seat <- arbitrary[Seat]
+      score <- scores
+    yield BidView(seat, dealer, Cards.from(cards.take(5)), cards(5), Random(0), score)
+
+  test("opponents who only order up alone do it at the same strength, and nobody else changes") {
+    check(forAll(bidders, views) { (rules, view) =>
+      val shared = rules.copy(opponentsAlone = false, shareFromEight = false)
+      val alone = shared.copy(opponentsAlone = true)
+      val opponent = view.seat.team != view.dealer.team
+      alone.orderUp(view) == shared.orderUp(view).map(call => call.copy(alone = call.alone || opponent)) &&
+      bids(alone, view).last == bids(shared, view).last
+    })
+  }
+
+  test("from 8 points only the dealer's partner goes alone, by ordering up") {
+    check(forAll(bidders, views) { (rules, view) =>
+      val (before, after) =
+        (bids(rules.copy(shareFromEight = false), view), bids(rules.copy(shareFromEight = true), view))
+      val partnerOrdersUp = view.seat == view.dealer.partner
+      val expected =
+        if view.score.us < 8 then before
+        else
+          Seq(
+            before.head.map(_.copy(alone = partnerOrdersUp)),
+            before.last.map(_.copy(alone = false))
+          )
+      after == expected
+    })
+  }
+
+  test("at 9 points thresholds drop, unless the other team is at 8 or the dealer's partner orders up") {
+    check(forAll(bidders, views) { (rules, view) =>
+      val usual = rules.copy(lighterAtNine = 0)
+      val lighter = usual.copy(
+        orderUp = usual.orderUp.zipWithIndex.map((x, i) => if i == 1 then x else x - rules.lighterAtNine),
+        call = usual.call.map(_ - rules.lighterAtNine)
+      )
+      val applies = view.score.us == 9 && view.score.them != 8
+      bids(rules, view) == bids(if applies then lighter else usual, view)
+    })
+  }
+
+  test("the score changes a borderline call") {
+    val hand = "A♠ K♠ A♥ 9♦ T♣"
+    val strength = weights(cards(hand), Suit.Spades)
+    val rules = bidder(call = strength + 0.25, alone = 0).copy(shareFromEight = true, lighterAtNine = 0.5)
+    def call(us: Int, them: Int, rules: RuleBidder = rules) =
+      rules.callTrump(view(Seat.Left, Seat.Down, hand, "9♥").copy(score = Score(us, them)))
+    val strong = rules.copy(call = Seq.fill(3)(strength))
+    call(7, 7, strong) shouldBe Some(Call(Suit.Spades, alone = true))
+    call(8, 7, strong) shouldBe Some(Call(Suit.Spades))
+    call(8, 7) shouldBe None
+    call(9, 7) shouldBe Some(Call(Suit.Spades))
+    call(9, 8) shouldBe None
+    call(9, 9) shouldBe Some(Call(Suit.Spades))
   }
 
   test("rule bidders always bid legally") {

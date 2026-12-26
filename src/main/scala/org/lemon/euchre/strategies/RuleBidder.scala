@@ -31,6 +31,12 @@ object HandStrength:
   * @param orderUp the strength to order up from positions 1 to 3, then for the dealer to pick up. Position 2, the
   *   dealer's partner, always orders up alone.
   * @param call the strength to call in round two from positions 1 to 3
+  * @param opponentsAlone whether the dealer's opponents only order up to go alone
+  * @param shareFromEight whether to stop going alone from 8 points, where a march with a partner already wins the game.
+  *   The dealer's partner still orders up alone.
+  * @param lighterAtNine how much less strength a bid needs at 9 points, unless the other team is at 8, where a euchre
+  *   would win them the game. At 9 to 9 passing is no safer, since any lost hand loses. The dealer's partner still
+  *   orders up at their usual strength.
   */
 final case class RuleBidder(
     strength: HandStrength,
@@ -38,16 +44,27 @@ final case class RuleBidder(
     call: Seq[Double],
     next: Double,
     alone: Double,
+    opponentsAlone: Boolean = false,
+    shareFromEight: Boolean = false,
+    lighterAtNine: Double = 0,
 ) extends Bidder:
-  private def bid(trump: Suit, value: Double, threshold: Double, alone: Boolean = false): Option[Call] =
-    Option.when(value >= threshold)(Call(trump, alone = alone || value >= this.alone))
+  private def goesAlone(view: BidView, wanted: Boolean): Boolean =
+    wanted && !(shareFromEight && view.score.us >= Game.winningScore - 2)
+
+  private def bid(view: BidView, trump: Suit, value: Double, threshold: Double, alone: Boolean = false): Option[Call] =
+    val oneToGo = view.score.us == Game.winningScore - 1 && view.score.them != Game.winningScore - 2
+    val needed = if oneToGo then threshold - lighterAtNine else threshold
+    Option.when(value >= needed)(Call(trump, alone = goesAlone(view, alone || value >= this.alone)))
 
   def orderUp(view: BidView): Option[Call] =
     val trump = view.upCard.suit
     val threshold = orderUp(view.position - 1)
-    if view.isDealer then bid(trump, strength(RuleBidder.pickUp(view.hand, view.upCard), trump), threshold)
-    else if view.seat == view.dealer.partner then bid(trump, strength(view.hand, trump), threshold, alone = true)
-    else bid(trump, strength(view.hand, trump) - HandStrength.winChance(trump, view.upCard), threshold)
+    if view.isDealer then bid(view, trump, strength(RuleBidder.pickUp(view.hand, view.upCard), trump), threshold)
+    else if view.seat == view.dealer.partner then
+      Option.when(strength(view.hand, trump) >= threshold)(Call(trump, alone = true))
+    else
+      val value = strength(view.hand, trump) - HandStrength.winChance(trump, view.upCard)
+      bid(view, trump, value, threshold, alone = opponentsAlone)
 
   private def strongest(view: BidView): (Suit, Double) =
     val turnedDown = view.upCard.suit
@@ -58,11 +75,11 @@ final case class RuleBidder(
 
   def callTrump(view: BidView): Option[Call] =
     val (trump, value) = strongest(view)
-    bid(trump, value, call(view.position - 1))
+    bid(view, trump, value, call(view.position - 1))
 
   def stickTrump(view: BidView): Call =
     val (trump, value) = strongest(view)
-    Call(trump, alone = value >= alone)
+    Call(trump, alone = goesAlone(view, value >= alone))
 
   def discard(view: BidView, trump: Suit): Card = RuleBidder.discard(view.hand, trump)
 
@@ -74,6 +91,14 @@ object RuleBidder:
     call = Seq(2.0, 2.0, 2.0),
     next = 0.25,
     alone = 2.75,
+  )
+
+  /** `tuned` with the changes that the simulated value of each bid suggested and that won in self-play. */
+  val improved: RuleBidder = tuned.copy(
+    orderUp = Seq(2.5, 2.5, 2.5, 2.0),
+    opponentsAlone = true,
+    shareFromEight = true,
+    lighterAtNine = 0.5,
   )
 
   /** @return the card to discard: the lowest off-suit singleton that isn't an ace, which makes a void, else the
