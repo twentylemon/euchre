@@ -155,7 +155,10 @@ def runAdjustedFit(args: String*): Unit =
   println("| --- | ---: | ---: |")
   row(args(0), _ => bidder)
   row("adjusted", train => LearnedCalls.adjust(bidder, train.map(before), train.map(after), ridge))
-  row("fitted to the second dataset alone", train => LearnedCalls.fit(train.map(after), ridge))
+  row(
+    "fitted to the second dataset alone",
+    train => LearnedBidder(bidder.models ++ LearnedCalls.fit(train.map(after), ridge).models)
+  )
   Files.write(Path.of(args(3)), LearnedCalls.adjust(bidder, before, after, ridge).toCsv.asJava)
 
 /** Plays `LearnedBidder`s with the given weights against each other, with every seat playing tricks like
@@ -202,7 +205,8 @@ def runBidderMatch(args: String*): Unit =
   val games = args.lift(0).fold(2000)(_.toInt)
   val player = SimulatedPlayer.orPartnerHighLow(args.lift(1).fold(20)(_.toInt))
   val seed = args.lift(2).fold(1L)(_.toLong)
-  val sizes = Tournament.chunks(games, 50)
+  val chunks = 50
+  val sizes = Tournament.chunks(games, chunks)
   println("| bidder | against | games | points per hand | game wins |")
   println("| --- | --- | ---: | ---: | ---: |")
   Seq[(String, Bidder, String, Bidder)](
@@ -211,7 +215,7 @@ def runBidderMatch(args: String*): Unit =
     ("ScoreAwareBidder", ScoreAwareBidder.fitted, "LearnedBidder", LearnedBidder.fitted),
   ).foreach { (name, bidder, otherName, other) =>
     val results = sizes.zipWithIndex.par
-      .map((size, i) => (size, LearnedCalls.headToHead(bidder, other, player, size, seed + i)))
+      .map((size, i) => (size, LearnedCalls.headToHead(bidder, other, player, size, seed * chunks + i)))
       .seq
     def mean(f: ((Double, Double)) => Double) = results.map((size, result) => size * f(result)).sum / games
     println(f"| $name | $otherName | ${2 * games} | ${mean(_._1)}%+.3f | ${100 * mean(_._2)}%.1f%% |")

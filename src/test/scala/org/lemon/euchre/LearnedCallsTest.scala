@@ -401,9 +401,22 @@ class LearnedCallsTest extends UnitTest:
     finally files.foreach(_.delete())
   }
 
+  test("runAdjustedFit keeps the given models of bids a quarter's training data doesn't have") {
+    val files = Seq.fill(4)(java.io.File.createTempFile("adjusted", ".csv"))
+    val Seq(weights, before, after, out) = files.map(_.getPath): @unchecked
+    try
+      java.nio.file.Files.write(java.nio.file.Path.of(weights), fitted.toCsv.asJava)
+      runOracleData("1", "2", "1", before, weights)
+      runOracleData("1", "2", "1", after, weights, "1")
+      printed(runAdjustedFit(weights, before, after, out)).linesIterator.size shouldBe 5
+      LearnedCalls.readWeights(out) shouldBe
+        LearnedCalls.adjust(fitted, LearnedCalls.read(before), LearnedCalls.read(after), 1)
+    finally files.foreach(_.delete())
+  }
+
   test("runBidderMatch averages every chunk of games with the chosen card play") {
     Seq("0" -> PartnerHighLow, "1" -> SimulatedPlayer(1)).foreach { (samples, player) =>
-      val results = Seq(3L, 4L).map(LearnedCalls.headToHead(RuleBidder.tuned, StuckDealer, player, 1, _))
+      val results = Seq(150L, 151L).map(LearnedCalls.headToHead(RuleBidder.tuned, StuckDealer, player, 1, _))
       val (points, wins) = (results.map(_._1).sum / 2, results.map(_._2).sum / 2)
       printed(runBidderMatch("2", samples, "3")).linesIterator.toSeq(2) shouldBe
         f"| RuleBidder.tuned | StuckDealer | 4 | $points%+.3f | ${100 * wins}%.1f%% |"
