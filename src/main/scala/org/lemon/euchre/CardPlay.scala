@@ -6,26 +6,47 @@ import scala.collection.parallel.CollectionConverters.*
 import scala.util.Random
 
 object CardPlay:
+  /** @return a game with `team` playing tricks like `player` and the other team like `other`, all bidding alike */
+  def game(player: Player | SightedPlayer, other: Player, team: Team, bidder: Bidder, rng: Random): Game =
+    val strategies = Seat.values.map(seat =>
+      val plays = player match
+        case player: Player if seat.team == team => player
+        case _ => other
+      seat -> Composite(s"$seat", bidder, plays)
+    ).toMap
+    val sighted = player match
+      case player: SightedPlayer => Seat.values.filter(_.team == team).map(_ -> player).toMap
+      case _ => Map.empty
+    Game(strategies, rng, sighted)
+
   /** Plays each random deal twice, with `player` on either team against `other`. Every seat bids like `bidder`, which
     * must bid the same each time it sees the same cards, so only the card play differs.
     *
     * @return the mean points `player` gains on `other` per hand, and its standard error
     */
-  def compare(player: Player, other: Player, bidder: Bidder, deals: Int, seed: Long): (Double, Double) =
+  def compare(player: Player | SightedPlayer, other: Player, bidder: Bidder, deals: Int, seed: Long): (Double, Double) =
     val rng = Random(seed)
     val setups =
       Seq.fill(deals)((rng.shuffle(Card.all), Seat.fromOrdinal(rng.nextInt(Seat.values.size)), rng.nextLong()))
     val gains = setups.par.map { (deck, dealer, playSeed) =>
       Team.values.map(team =>
-        val strategies = Seat.values.map(seat =>
-          seat -> Composite(s"$seat", bidder, if seat.team == team then player else other)
-        ).toMap
-        SimulatedCalls.points(Game(strategies, Random(playSeed)).playHand(dealer, deck), team)
+        SimulatedCalls.points(game(player, other, team, bidder, Random(playSeed)).playHand(dealer, deck), team)
       ).sum / 2.0
     }.seq
     val mean = gains.sum / deals
     val variance = gains.map(gain => (gain - mean) * (gain - mean)).sum / math.max(1, deals - 1)
     (mean, math.sqrt(variance / deals))
+
+  /** @return the share of `2 * games` full games that `player` wins, half from each side */
+  def gameWins(player: Player | SightedPlayer, other: Player, bidder: Bidder, games: Int, seed: Long): Double =
+    val chunks = 50
+    val wins = Tournament.chunks(games, chunks).zipWithIndex.par.map((size, chunk) =>
+      Team.values.map(team =>
+        val played = game(player, other, team, bidder, Random(seed * chunks + chunk))
+        Seq.fill(size)(played.playGame()).count(_.winner == team)
+      ).sum
+    ).sum
+    wins.toDouble / (2 * games)
 
 /** Plays `SimulatedPlayer`, with and without the bidding, against the paper's best strategies and itself:
   * `runCardPlay [deals=2000] [samples=50] [seed=1] [bidder=rule|aware] [games=500]`. The games are full games against

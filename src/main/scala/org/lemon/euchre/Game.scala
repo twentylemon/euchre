@@ -47,8 +47,11 @@ object Game:
     val cards = order.flatMap(dealt(_).toSeq) :+ upCard
     cards ++ Card.all.filterNot(cards.contains)
 
-/** Plays euchre with the given strategies, checking that every call and play is legal. */
-final class Game(strategies: Map[Seat, Strategy], rng: Random):
+/** Plays euchre with the given strategies, checking that every call and play is legal.
+  *
+  * @param sighted the seats that play tricks seeing every hand, instead of like their strategy. They still bid like it.
+  */
+final class Game(strategies: Map[Seat, Strategy], rng: Random, sighted: Map[Seat, SightedPlayer] = Map.empty):
   import Game.*
 
   private def biddingOrder(dealer: Seat): Seq[Seat] = (1 to Seat.values.size).map(dealer.offset)
@@ -115,7 +118,12 @@ final class Game(strategies: Map[Seat, Strategy], rng: Random):
         seats.foldLeft((Trick(call.trump), hands, knowledge)) { case ((trick, hands, knowledge), seat) =>
           val view = PlayView(seat, hands(seat), trick, caller, call.alone, knowledge(seat), rng, auction, tricks)
           val start = System.nanoTime()
-          val card = strategies(seat).play(view)
+          val card = sighted.get(seat).fold(strategies(seat).play(view))(player =>
+            player.play(
+              view,
+              Seat.values.toVector.map(seat => if active.contains(seat) then hands(seat) else Cards.empty)
+            )
+          )
           playNanos(seat) += System.nanoTime() - start
           require(
             view.playable.contains(card),

@@ -74,20 +74,24 @@ object SimulatedCalls:
       (decision.seat -> decision.hand)
     Iterator.continually(attempt()).take(maxAttempts).find(passes(decision, _, others, rng)).getOrElse(attempt())
 
-  /** Plays out the deal with `seat` bidding `bid`, the earlier seats passing, and every other bid like `others`. */
+  /** Plays out the deal with `seat` bidding `bid`, the earlier seats passing, and every other bid like `others`. Every
+    * seat plays tricks like `player`, or like `sighted` if it's given.
+    */
   def play(
       decision: Decision,
       bid: Option[Call],
       hands: Map[Seat, Cards],
       others: Bidder,
       player: Player,
-      seed: Long
+      seed: Long,
+      sighted: Option[SightedPlayer] = None,
   ): HandResult =
     val forced = decision.forced(bid)
     val strategies = Seat.values
       .map(seat => seat -> Composite(s"$seat", Forced(forced.getOrElse(seat, Map.empty), others), player))
       .toMap
-    Game(strategies, Random(seed)).playHand(decision.dealer, Game.deck(decision.dealer, hands, decision.upCard))
+    val sees = sighted.fold(Map.empty)(player => Seat.values.map(_ -> player).toMap)
+    Game(strategies, Random(seed), sees).playHand(decision.dealer, Game.deck(decision.dealer, hands, decision.upCard))
 
   def points(hand: HandResult, team: Team): Int = if hand.scoringTeam == team then hand.points else -hand.points
 
@@ -107,18 +111,21 @@ object SimulatedCalls:
       )
       .seq
 
+  /** @return every decision of a deal that nobody calls before the stuck dealer, in order */
+  def auction(dealer: Seat, dealt: Map[Seat, Cards], upCard: Card): Seq[Decision] =
+    val order = (1 to Seat.values.size).map(dealer.offset)
+    Seq(1, 2).flatMap(round => order.map(seat => Decision(seat, dealer, dealt(seat), upCard, round)))
+
+  /** @return the bid `bidder` makes, at the start of a game */
+  def bid(decision: Decision, bidder: Bidder): Option[Call] =
+    val view = BidView(decision.seat, decision.dealer, decision.hand, decision.upCard, Random(0))
+    if decision.round == 1 then bidder.orderUp(view)
+    else if decision.seat == decision.dealer then Some(bidder.stickTrump(view))
+    else bidder.callTrump(view)
+
   /** @return the decisions of a deal bid with `bidder`, in order, each with the bid `bidder` made */
   def decisions(dealer: Seat, dealt: Map[Seat, Cards], upCard: Card, bidder: Bidder): Seq[(Decision, Option[Call])] =
-    val order = (1 to Seat.values.size).map(dealer.offset)
-    val all = Seq(1, 2).flatMap(round => order.map(seat => Decision(seat, dealer, dealt(seat), upCard, round)))
-    val bids = all.map(decision =>
-      val view = BidView(decision.seat, dealer, decision.hand, upCard, Random(0))
-      decision -> (
-        if decision.round == 1 then bidder.orderUp(view)
-        else if decision.seat == dealer then Some(bidder.stickTrump(view))
-        else bidder.callTrump(view)
-      )
-    )
+    val bids = auction(dealer, dealt, upCard).map(decision => decision -> bid(decision, bidder))
     val (passed, rest) = bids.span(_._2.isEmpty)
     passed ++ rest.take(1)
 

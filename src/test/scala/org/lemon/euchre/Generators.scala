@@ -12,6 +12,7 @@ object Generators:
   given Arbitrary[Suit] = Arbitrary(Gen.oneOf(Suit.values.toSeq))
   given Arbitrary[Rank] = Arbitrary(Gen.oneOf(Rank.values.toSeq))
   given Arbitrary[Seat] = Arbitrary(Gen.oneOf(Seat.values.toSeq))
+  given Arbitrary[Team] = Arbitrary(Gen.oneOf(Team.values.toSeq))
   given Arbitrary[Card] = Arbitrary(Gen.oneOf(Card.all))
   given Arbitrary[Cards] = Arbitrary(Gen.choose(0, Cards.all.bits).map(Cards.fromBits))
 
