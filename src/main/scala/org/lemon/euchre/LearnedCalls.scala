@@ -92,6 +92,21 @@ object LearnedCalls:
         (BidFeatures(example.decision, value.bid), value.mean)
     LearnedBidder(rows.groupMap(_._1)(_._2).par.mapValues(leastSquares(_, ridge)).seq.toMap)
 
+  /** Moves `bidder`'s predictions by the change in value from `before` to `after`, which hold the same decisions simulated
+    * under different conditions. Pairing them cancels what the models can't explain, so it needs far fewer decisions
+    * than a new fit.
+    */
+  def adjust(bidder: LearnedBidder, before: Seq[Example], after: Seq[Example], ridge: Double): LearnedBidder =
+    def options(examples: Seq[Example]) = examples.map(example => (example.decision, example.values.map(_.bid)))
+    require(options(before) == options(after), "the datasets don't hold the same decisions")
+    val changes = before.zip(after).map((from, to) =>
+      to.copy(values = from.values.zip(to.values).map((old, value) => value.copy(mean = value.mean - old.mean)))
+    )
+    val shifts = fit(changes, ridge).models
+    LearnedBidder(bidder.models.map((key, weights) =>
+      key -> shifts.get(key).fold(weights)(weights.zip(_).map(_ + _))
+    ))
+
   /** `bidder`'s mean points per hand over `other`, and its game win rate, with each seeded deal played both ways. */
   def headToHead(bidder: Bidder, other: Bidder, player: Player, games: Int, seed: Long): (Double, Double) =
     val result =
@@ -119,14 +134,40 @@ def runLearnedFit(args: String*): Unit =
     if fraction == 1 then Files.write(Path.of(args(2)), bidder.toCsv.asJava)
   )
 
-/** Plays `LearnedBidder`s with the given weights against each other, both with PartnerHighLow:
-  * `runWeightsMatch <weights.csv> <other.csv> [games=50000] [seed=1]`.
+/** Adjusts a `LearnedBidder` from one of `runOracleData`'s datasets to another of the same decisions, and writes the new
+  * weights. Compares the bidders on the second dataset, always on the quarter of the decisions they weren't fitted to:
+  * `runAdjustedFit <weights.csv> <before.csv> <after.csv> <out.csv> [ridge=1]`.
+  */
+@main
+def runAdjustedFit(args: String*): Unit =
+  val bidder = LearnedCalls.readWeights(args(0))
+  val (before, after) = (LearnedCalls.read(args(1)), LearnedCalls.read(args(2)))
+  val ridge = args.lift(4).fold(1.0)(_.toDouble)
+  val folds = after.indices.grouped((after.size + 3) / 4).toSeq
+  def row(name: String, fitTo: Seq[Int] => LearnedBidder) =
+    val bids = folds.flatMap { fold =>
+      val fitted = fitTo(after.indices.filterNot(fold.contains))
+      fold.map(i => fitted.best(after(i).decision))
+    }
+    val (agree, regret) = SimulatedCalls.compare(after.map(_.values), bids)
+    println(f"| $name | ${100 * agree}%.1f%% | $regret%.4f |")
+  println("| bidder | picks the best simulated bid | regret per decision |")
+  println("| --- | ---: | ---: |")
+  row(args(0), _ => bidder)
+  row("adjusted", train => LearnedCalls.adjust(bidder, train.map(before), train.map(after), ridge))
+  row("fitted to the second dataset alone", train => LearnedCalls.fit(train.map(after), ridge))
+  Files.write(Path.of(args(3)), LearnedCalls.adjust(bidder, before, after, ridge).toCsv.asJava)
+
+/** Plays `LearnedBidder`s with the given weights against each other, with every seat playing tricks like
+  * `SimulatedPlayer(playSamples)`, or like `PartnerHighLow` if that's 0:
+  * `runWeightsMatch <weights.csv> <other.csv> [games=50000] [seed=1] [playSamples=0]`.
   */
 @main
 def runWeightsMatch(args: String*): Unit =
   val (bidder, other) = (LearnedCalls.readWeights(args(0)), LearnedCalls.readWeights(args(1)))
   val games = args.lift(2).fold(50000)(_.toInt)
-  val rate = ScoreAwareCalls.winRate(bidder, other, PartnerHighLow, games, args.lift(3).fold(1L)(_.toLong))
+  val player = SimulatedPlayer.orPartnerHighLow(args.lift(4).fold(0)(_.toInt))
+  val rate = ScoreAwareCalls.winRate(bidder, other, player, games, args.lift(3).fold(1L)(_.toLong))
   println(
     f"${args(0)} vs ${args(1)}: ${100 * rate}%.2f%% ±${100 * math.sqrt(0.25 / (2 * games))}%.2f%% of ${2 * games} games"
   )

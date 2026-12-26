@@ -245,6 +245,69 @@ class LearnedCallsTest extends UnitTest:
     errors.max should be < 0.01
   }
 
+  private def valued(decisions: Seq[(Decision, Option[Call])], value: (Decision, Option[Call]) => Double) =
+    decisions.map((decision, bid) =>
+      Example(decision, decision.options.map(option => BidValue(option, value(decision, option), 0, Map.empty)), bid)
+    )
+
+  test("adjusting adds the change in value, whatever else moves the values of both datasets") {
+    val decisions = SimulatedCalls.sampleDecisions(1500, StuckDealer, Random(2))
+    val change = weightsOf(key => key.round + 0.1 * key.position + 0.01 * key.kind.ordinal)
+    def unexplained(decision: Decision) = math.sin(decision.hand.bits)
+    val before = valued(decisions, (decision, _) => unexplained(decision))
+    val after = valued(decisions, (decision, bid) => unexplained(decision) + change.predict(decision, bid))
+    val adjusted = LearnedCalls.adjust(fitted, before, after, 1)
+    adjusted.models.keySet shouldBe modelKeys.toSet
+    decisions.foreach((decision, _) =>
+      decision.options.foreach(bid =>
+        adjusted.predict(decision, bid) shouldBe
+          fitted.predict(decision, bid) + change.predict(decision, bid) +- 1e-6
+      )
+    )
+  }
+
+  test("adjusting keeps the models of bids the datasets don't have") {
+    val decisions = SimulatedCalls.sampleDecisions(20, StuckDealer, Random(2)).filter(_._1.round == 1)
+    val examples = valued(decisions, (_, _) => 1)
+    LearnedCalls.adjust(fitted, examples, examples, 1).models.filter(_._1.round == 2) shouldBe
+      fitted.models.filter(_._1.round == 2)
+  }
+
+  test("adjusting refuses datasets of different decisions") {
+    val examples = valued(SimulatedCalls.sampleDecisions(5, StuckDealer, Random(2)), (_, _) => 0)
+    Seq(examples.reverse, examples.tail, examples.map(e => e.copy(values = e.values.reverse))).foreach(other =>
+      an[IllegalArgumentException] should be thrownBy LearnedCalls.adjust(fitted, examples, other, 1)
+    )
+  }
+
+  test("runAdjustedFit writes the weights adjusted on every decision, and compares bidders on held-out ones") {
+    val files = Seq.fill(4)(java.io.File.createTempFile("adjusted", ".csv"))
+    val Seq(weights, before, after, out) = files.map(_.getPath): @unchecked
+    try
+      val passer = weightsOf(key => if key.kind == Kind.Pass then 1 else 0)
+      java.nio.file.Files.write(java.nio.file.Path.of(weights), passer.toCsv.asJava)
+      runOracleData("20", "2", "1", before, weights)
+      runOracleData("20", "2", "1", after, weights, "1")
+      val report = java.io.ByteArrayOutputStream()
+      Console.withOut(report)(runAdjustedFit(weights, before, after, out, "5"))
+      val (from, to) = (LearnedCalls.read(before), LearnedCalls.read(after))
+      LearnedCalls.readWeights(out) shouldBe LearnedCalls.adjust(passer, from, to, 5)
+
+      val quarters = to.indices.grouped(to.size / 4).toSeq
+      def regret(fitTo: Seq[Int] => LearnedBidder) =
+        val bids = quarters.flatMap(quarter =>
+          val bidder = fitTo(to.indices.diff(quarter))
+          quarter.map(i => bidder.best(to(i).decision))
+        )
+        f"${SimulatedCalls.compare(to.map(_.values), bids)._2}%.4f"
+      report.toString.linesIterator.drop(2).map(_.split('|')(3).trim).toSeq shouldBe Seq(
+        regret(_ => passer),
+        regret(train => LearnedCalls.adjust(passer, train.map(from), train.map(to), 5)),
+        regret(train => LearnedCalls.fit(train.map(to), 5)),
+      )
+    finally files.foreach(_.delete())
+  }
+
   test("parse reads back what runOracleData writes, simulated with either bidder and player") {
     val out = java.io.File.createTempFile("oracle", ".csv")
     val weights = java.io.File.createTempFile("weights", ".csv")
@@ -314,6 +377,37 @@ class LearnedCallsTest extends UnitTest:
       ),
       None,
     ))
+  }
+
+  private def printed(run: => Unit): String =
+    val out = java.io.ByteArrayOutputStream()
+    Console.withOut(out)(run)
+    out.toString
+
+  test("runWeightsMatch plays both weights files with the chosen card play") {
+    val files = Seq.fill(2)(java.io.File.createTempFile("weights", ".csv"))
+    val paths = files.map(_.getPath)
+    val caller = weightsOf(key => if key.kind == Kind.Alone then 1 else 0)
+    try
+      Seq(fitted, caller).zip(files).foreach((bidder, file) =>
+        java.nio.file.Files.write(file.toPath, bidder.toCsv.asJava)
+      )
+      val rates = Seq("0" -> PartnerHighLow, "1" -> SimulatedPlayer(1)).map { (samples, player) =>
+        val rate = ScoreAwareCalls.winRate(fitted, caller, player, 8, 4)
+        printed(runWeightsMatch(paths(0), paths(1), "8", "4", samples)) should include(f"${100 * rate}%.2f%% ")
+        rate
+      }
+      rates.distinct.size shouldBe 2
+    finally files.foreach(_.delete())
+  }
+
+  test("runBidderMatch averages every chunk of games with the chosen card play") {
+    Seq("0" -> PartnerHighLow, "1" -> SimulatedPlayer(1)).foreach { (samples, player) =>
+      val results = Seq(3L, 4L).map(LearnedCalls.headToHead(RuleBidder.tuned, StuckDealer, player, 1, _))
+      val (points, wins) = (results.map(_._1).sum / 2, results.map(_._2).sum / 2)
+      printed(runBidderMatch("2", samples, "3")).linesIterator.toSeq(2) shouldBe
+        f"| RuleBidder.tuned | StuckDealer | 4 | $points%+.3f | ${100 * wins}%.1f%% |"
+    }
   }
 
   test("head to head is even against itself, and the two sides mirror each other") {
