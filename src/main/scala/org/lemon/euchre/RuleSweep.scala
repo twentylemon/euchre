@@ -40,6 +40,16 @@ object RuleSweep:
       Param("void", _.strength.void, (b, v) => b.copy(strength = b.strength.copy(void = v)), steps(0, 0.5, 0.1)),
     )
 
+  private val improved = RuleBidder.improved
+
+  /** `RuleBidder.improved` without each of its changes to `RuleBidder.tuned`. */
+  val reverted: Seq[(String, RuleBidder)] = Seq(
+    "opponents ordering up with a partner" -> improved.copy(opponentsAlone = false),
+    "going alone from 8 points" -> improved.copy(shareFromEight = false),
+    "usual thresholds at 9 points" -> improved.copy(lighterAtNine = 0),
+    "tuned thresholds for ordering up" -> improved.copy(orderUp = RuleBidder.tuned.orderUp),
+  )
+
   /** @return `candidate`'s game win rate against `incumbent`, with each seeded deal played from both sides */
   def winRate(candidate: Bidder, incumbent: Bidder, player: Player, games: Int, seed: Long): Double =
     val challenger = Composite("candidate", candidate, player)
@@ -99,3 +109,25 @@ def runRuleCallers(args: String*): Unit =
     .map(player => player -> RuleSweep.winRate(RuleBidder.tuned, StuckDealer, player, games, seed))
     .seq
     .foreach((player, rate) => println(f"| ${player.name} | ${100 * rate}%.1f%% |"))
+
+/** Plays `RuleBidder.improved` against other bidders, then against itself without each of its changes. Every seat plays
+  * tricks like `SimulatedPlayer(playSamples)`, or like `PartnerHighLow` if that's 0:
+  * `runRuleMatch [games=50000] [seed=1] [playSamples=0] [rows=all]`, where `rows` lists the matches to play, like `1,4`.
+  */
+@main
+def runRuleMatch(args: String*): Unit =
+  val games = args.lift(0).fold(50000)(_.toInt)
+  val seed = args.lift(1).fold(1L)(_.toLong)
+  val player = SimulatedPlayer.orPartnerHighLow(args.lift(2).fold(0)(_.toInt))
+  val others = Seq(
+    "StuckDealer" -> StuckDealer,
+    "RuleBidder.tuned" -> RuleBidder.tuned,
+    "LearnedBidder" -> LearnedBidder.fitted,
+    "ScoreAwareBidder" -> ScoreAwareBidder.fitted,
+  ) ++ RuleSweep.reverted
+  println("| RuleBidder.improved against | game wins |")
+  println("| --- | ---: |")
+  args.lift(3).filter(_ != "all").fold(others)(_.split(',').toSeq.map(row => others(row.toInt - 1))).foreach(
+    (name, other) =>
+      println(f"| $name | ${100 * ScoreAwareCalls.winRate(RuleBidder.improved, other, player, games, seed)}%.2f%% |")
+  )
