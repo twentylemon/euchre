@@ -6,6 +6,7 @@ import java.io.PrintWriter
 import java.util.Locale
 import scala.collection.parallel.CollectionConverters.*
 import scala.util.Random
+import scala.util.hashing.MurmurHash3
 
 /** `seat`'s bid in `round`, holding `hand` as dealt, after every earlier bid of the deal was a pass. */
 final case class Decision(seat: Seat, dealer: Seat, hand: Cards, upCard: Card, round: Int):
@@ -116,11 +117,13 @@ object SimulatedCalls:
     val order = (1 to Seat.values.size).map(dealer.offset)
     Seq(1, 2).flatMap(round => order.map(seat => Decision(seat, dealer, dealt(seat), upCard, round)))
 
-  /** @return the bid `bidder` makes, at the start of a game */
+  /** @return the bid `bidder` makes at the start of a game, the same one each time it faces the same decision */
   def bid(decision: Decision, bidder: Bidder): Option[Call] =
-    val view = BidView(decision.seat, decision.dealer, decision.hand, decision.upCard, Random(0))
-    if decision.round == 1 then bidder.orderUp(view)
-    else if decision.seat == decision.dealer then Some(bidder.stickTrump(view))
+    val Decision(seat, dealer, hand, upCard, round) = decision
+    val seed = MurmurHash3.orderedHash(Seq(seat.ordinal, dealer.ordinal, hand.bits, upCard.ordinal, round))
+    val view = BidView(seat, dealer, hand, upCard, Random(seed))
+    if round == 1 then bidder.orderUp(view).map(call => call.copy(alone = call.alone || seat == dealer.partner))
+    else if seat == dealer then Some(bidder.stickTrump(view))
     else bidder.callTrump(view)
 
   /** @return the decisions of a deal bid with `bidder`, in order, each with the bid `bidder` made */

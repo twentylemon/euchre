@@ -139,42 +139,55 @@ object PerfectBids:
       .find(_._2.nonEmpty)
       .get
 
-  /** Bids random deals from each side against `others`. Every seat plays tricks like `PartnerHighLow`, or perfectly if
-    * `sighted`, and the dealer discards like `others`.
+  /** @param points each bidder's points per hand
+    * @param best the points per hand of the best bids with every card visible
+    * @param errors the standard errors of what each bidder gives up against those
+    */
+  final case class Result(points: Seq[Double], best: Double, errors: Seq[Double])
+
+  /** Bids random deals from each side against `others`. The dealer discards like `others`.
     *
-    * @return the points per hand of each of `bidders`, then of the best bids with every card visible, and the standard
-    *   error of what each bidder gives up against those
+    * @param cardPlay for each result, how every seat plays tricks: like the `SightedPlayer`, or like `PartnerHighLow` if
+    *   there isn't one
     */
   def compare(
       bidders: Seq[Bidder],
       others: Bidder,
-      sighted: Boolean,
+      cardPlay: Seq[Option[SightedPlayer]],
       deals: Int,
       seed: Long,
-  ): (Seq[Double], Double, Seq[Double]) =
+  ): Seq[Result] =
     val rng = Random(seed)
     val setups = Seq.fill(deals)((rng.shuffle(Card.all), Seat.fromOrdinal(rng.nextInt(Seat.values.size))))
     val points = setups.par.map { (deck, dealer) =>
       val order = (1 to Seat.values.size).map(dealer.offset)
       val dealt = order.zip(deck.grouped(Game.handSize).map(Cards.from)).toMap
       val auction = SimulatedCalls.auction(dealer, dealt, deck(Seat.values.size * Game.handSize))
-      val player = Option.when(sighted)(PerfectPlayer())
       val sides = Team.values.toSeq.map { team =>
-        val values = endings(auction, team, others).map((decision, call) =>
-          val hand = SimulatedCalls.play(decision, call, dealt, others, PartnerHighLow, 0, player)
-          (decision, call) -> SimulatedCalls.points(hand, team)
-        ).toMap
-        bidders.map(bidder => values(ending(auction, team, bidder, others)).toDouble) :+ values.values.max.toDouble
+        val open = endings(auction, team, others)
+        val made = bidders.map(ending(auction, team, _, others))
+        cardPlay.map { player =>
+          val values = open.map((decision, call) =>
+            val hand = SimulatedCalls.play(decision, call, dealt, others, PartnerHighLow, 0, player)
+            (decision, call) -> SimulatedCalls.points(hand, team).toDouble
+          ).toMap
+          made.map(values) :+ values.values.max
+        }
       }
-      sides.transpose.map(_.sum / sides.size)
+      sides.transpose.map(_.transpose.map(_.sum / sides.size))
     }.seq
+    points.transpose.map(result)
+
+  /** @param points for each deal, each bidder's points and then the best */
+  private def result(points: Seq[Seq[Double]]): Result =
+    val deals = points.size
     val means = points.transpose.map(_.sum / deals)
-    val errors = bidders.indices.map { i =>
+    val errors = means.init.indices.map { i =>
       val gaps = points.map(row => row.last - row(i))
       val mean = gaps.sum / deals
       math.sqrt(gaps.map(gap => (gap - mean) * (gap - mean)).sum / math.max(1, deals - 1) / deals)
     }
-    (means.init, means.last, errors)
+    Result(means.init, means.last, errors)
 
 /** Compares the trick players with players who see every card: `runPerfectPlay [deals=5000] [games=2000] [seed=1]
   * [samples=50]`. Every seat bids like `RuleBidder.tuned`.
@@ -192,7 +205,7 @@ def runPerfectPlay(args: String*): Unit =
     "SimulatedPlayer" -> SimulatedPlayer(args.lift(3).fold(50)(_.toInt)),
   )
   val bidder = RuleBidder.tuned
-  println("| player | plays that give up points | points given up per team per hand |")
+  println("| player | choices that give up points | points given up per team per hand |")
   println("| --- | ---: | ---: |")
   players.foreach((name, player) =>
     val found = Mistakes.count(player, bidder, deals, seed)
@@ -221,12 +234,16 @@ def runPerfectBids(args: String*): Unit =
   val bidders = Seq[(String, Bidder)](
     "StuckDealer" -> StuckDealer,
     "RuleBidder.tuned" -> RuleBidder.tuned,
+    "RuleBidder.improved" -> RuleBidder.improved,
     "LearnedBidder" -> learned,
     "ScoreAwareBidder" -> ScoreAwareBidder.fitted,
   ) ++ Option.when(samples > 0)("OracleBidder" -> OracleBidder(samples, learned))
-  Seq("PartnerHighLow" -> false, "perfect" -> true).foreach { (play, sighted) =>
-    val (points, best, errors) = PerfectBids.compare(bidders.map(_._2), learned, sighted, deals, seed)
-    println(s"\nCard play: $play\n\n| bidder | points per hand | given up | standard error |")
+  val cardPlay = Seq("PartnerHighLow" -> None, "perfect" -> Some(PerfectPlayer()))
+  val results = PerfectBids.compare(bidders.map(_._2), learned, cardPlay.map(_._2), deals, seed)
+  cardPlay.map(_._1).zip(results).foreach { case (play, PerfectBids.Result(points, best, errors)) =>
+    println(
+      s"\nEvery seat's card play: $play. The other team bids like LearnedBidder.\n\n| bidder | points per hand | given up | standard error |"
+    )
     println("| --- | ---: | ---: | ---: |")
     bidders.map(_._1).lazyZip(points).lazyZip(errors).foreach((name, mean, error) =>
       println(f"| $name | $mean%+.3f | ${best - mean}%.3f | $error%.3f |")

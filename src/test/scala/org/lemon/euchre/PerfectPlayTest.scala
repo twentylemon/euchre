@@ -246,14 +246,42 @@ class PerfectPlayTest extends UnitTest:
   }
 
   test("bidding like the other team is even, and nobody beats seeing every card, whatever the card play") {
-    val results = Seq(false, true).map(PerfectBids.compare(Seq(StuckDealer, rule), rule, _, 60, 1))
-    results.foreach { (points, best, errors) =>
+    val results = PerfectBids.compare(Seq(StuckDealer, rule), rule, Seq(None, Some(PerfectPlayer())), 60, 1)
+    results.foreach { case PerfectBids.Result(points, best, errors) =>
       points(1) shouldBe 0.0 +- 1e-9
       points.head should be < points(1)
       best should be > points(1)
       errors.foreach(error => error should (be > 0.0 and be < 0.5))
     }
     results.head should not be results.last
+  }
+
+  test("a bidder draws the same random numbers for the same decision, and different ones for others") {
+    def draw(decision: Decision): Long =
+      var drawn = 0L
+      val drawing = new RandomBidder:
+        override def orderUp(view: BidView): Option[Call] =
+          drawn = view.rng.nextLong()
+          None
+        override def callTrump(view: BidView): Option[Call] = orderUp(view)
+        override def stickTrump(view: BidView): Call =
+          orderUp(view)
+          super.stickTrump(view)
+      SimulatedCalls.bid(decision, drawing)
+      drawn
+    check(forAll(decisions, decisions)((a, b) => draw(a) == draw(a) && (a == b || draw(a) != draw(b))))
+    val auction = auctionOf(1, Seat.Down)
+    auction.map(draw).distinct should have size auction.size
+  }
+
+  test("a team whose bidder calls at random still ends the auction with a bid open to it") {
+    check(
+      forAll(arbitrary[Long], arbitrary[Seat], arbitrary[Team]) { (seed, dealer, team) =>
+        val auction = auctionOf(seed, dealer)
+        val random = new RandomBidder {}
+        PerfectBids.endings(auction, team, rule).contains(PerfectBids.ending(auction, team, random, rule))
+      }
+    )
   }
 
   private def allFast: Seq[Player] = Seq(RandomStrategy, Low, High, HighLow, PartnerHighLow, CardCounting)
