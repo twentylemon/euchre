@@ -32,29 +32,23 @@ final case class SimulatedPlayer(
 
   /** @return the points this seat's team gets for the hand if it plays `card`, negative if the other team scores */
   def points(view: PlayView, hands: Vector[Cards], card: Card): Int =
-    val active = Seat.values.size - view.sittingOut.size
-    def after(seat: Seat) = if view.sittingOut.contains(seat.next) then seat.next.next else seat.next
-
     @tailrec
     def playOut(trick: Trick, seat: Seat, hands: Vector[Cards], callerTricks: Int): Int =
-      if trick.size == active then
+      if view.isComplete(trick) then
         val winner = trick.winner
         val won = callerTricks + (if winner.team == view.caller.team then 1 else 0)
         if hands(winner.ordinal).isEmpty then won else playOut(Trick(view.trump), winner, hands, won)
       else
         val hand = hands(seat.ordinal)
         val card = player.play(view.copy(seat = seat, hand = hand, trick = trick))
-        playOut(trick :+ (seat -> card), after(seat), hands.updated(seat.ordinal, hand - card), callerTricks)
+        playOut(trick :+ (seat -> card), view.after(seat), hands.updated(seat.ordinal, hand - card), callerTricks)
 
-    val callerTricks = playOut(
+    view.points(playOut(
       view.trick :+ (view.seat -> card),
-      after(view.seat),
+      view.after(view.seat),
       hands.updated(view.seat.ordinal, view.hand - card),
-      view.tricks.count(_.winner.team == view.caller.team)
-    )
-    val made = Game.points(callerTricks, view.alone)
-    val callerPoints = if made > 0 then made else -Game.euchrePoints
-    if view.seat.team == view.caller.team then callerPoints else -callerPoints
+      view.callerTricks
+    ))
 
 object SimulatedPlayer:
   /** @return a `SimulatedPlayer` with `samples` samples, or `PartnerHighLow` if there are none */
