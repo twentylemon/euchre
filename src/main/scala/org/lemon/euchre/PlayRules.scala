@@ -9,12 +9,14 @@ object PlayRules:
     "saving trump when leading" -> RulePlayer(saveTrump = false),
     "playing aces on partner's tricks" -> RulePlayer(playAces = false),
     "winning cheaply" -> RulePlayer(winCheaply = false),
-    "making voids and keeping aces" -> RulePlayer(makeVoids = false),
+    "making voids" -> RulePlayer(makeVoids = false),
   )
 
-/** Plays `RulePlayer` against the other players and against itself without each rule: `runPlayRules [deals=50000]
-  * [games=5000] [seed=1] [samples=0] [simulatedDeals=5000]`. Adds `SimulatedPlayer(samples)`, on fewer deals, unless
-  * `samples` is 0. Every seat bids like `RuleBidder.tuned`.
+/** Plays `RulePlayer` against `PartnerHighLow`, `CardCounting` and itself without each rule: `runPlayRules
+  * [deals=50000] [games=5000] [seed=1] [samples=0] [simulatedDeals=5000]`. Unless `samples` is 0, also plays it against
+  * `SimulatedPlayer(samples)`, which expects everyone to play like `PartnerHighLow`, and against one that expects them
+  * to play by the rules. Those use `simulatedDeals`, and a tenth as many games. Every pairing plays its games from both
+  * sides, and every seat bids like `RuleBidder.tuned`.
   */
 @main
 def runPlayRules(args: String*): Unit =
@@ -25,12 +27,12 @@ def runPlayRules(args: String*): Unit =
   val simulatedDeals = args.lift(4).fold(5000)(_.toInt)
   val rules = RulePlayer()
   val bidder = RuleBidder.tuned
-  println("| player | against | deals | points gained per hand | standard error | game wins |")
-  println("| --- | --- | ---: | ---: | ---: | ---: |")
+  println("| player | against | deals | points gained per hand | standard error | games | game wins |")
+  println("| --- | --- | ---: | ---: | ---: | ---: | ---: |")
   def row(name: String, player: Player, otherName: String, other: Player, deals: Int, games: Int): Unit =
     val (gain, error) = CardPlay.compare(player, other, bidder, deals, seed)
     val wins = 100 * CardPlay.gameWins(player, other, bidder, games, seed)
-    println(f"| $name | $otherName | $deals | $gain%+.4f | $error%.4f | $wins%.1f%% |")
+    println(f"| $name | $otherName | $deals | $gain%+.4f | $error%.4f | ${2 * games} | $wins%.1f%% |")
   Seq("PartnerHighLow" -> PartnerHighLow, "CardCounting" -> CardCounting).foreach((name, other) =>
     row("RulePlayer", rules, name, other, deals, games)
   )

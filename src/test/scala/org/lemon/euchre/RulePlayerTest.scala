@@ -50,6 +50,7 @@ class RulePlayerTest extends UnitTest:
       played(view("J♠ 9♠ A♠", caller = caller)) shouldBe "J♠"
     }
     played(view("J♠ J♣ A♥", caller = Seat.Left), RulePlayer(saveTrump = false)) shouldBe "J♠"
+    played(view("A♥ T♥ A♦", caller = Seat.Left), RulePlayer(saveTrump = false)) shouldBe "A♦"
   }
 
   test("ruffs and wins from the last seat as cheaply as it can, and wins high otherwise") {
@@ -71,13 +72,14 @@ class RulePlayerTest extends UnitTest:
     played(view("T♦ A♦ 9♠", "K♦ 9♦"), RulePlayer(playAces = false)) shouldBe "T♦"
   }
 
-  test("throws off to make a void while it can ruff, and otherwise its lowest card, but keeps aces") {
+  test("throws off to make a void while it can ruff, and otherwise its lowest card") {
     played(view("9♠ 9♥ T♥ Q♣ A♦", "K♠ A♠")) shouldBe "9♠"
     played(view("9♠ 9♥ T♥ Q♣", "K♦ J♠")) shouldBe "Q♣"
     played(view("9♥ T♥ Q♣", "K♦ J♠")) shouldBe "9♥"
     played(view("A♥ K♥ A♣", "K♦ J♠")) shouldBe "K♥"
     played(view("A♥ K♠", "K♦ J♠")) shouldBe "A♥"
     played(view("9♠ 9♥ T♥ Q♣", "K♦ J♠"), RulePlayer(makeVoids = false)) shouldBe "9♥"
+    played(view("9♥ A♣", "K♦"), RulePlayer(makeVoids = false)) shouldBe "9♥"
   }
 
   test("plays a playable card with any of its rules off") {
@@ -98,7 +100,7 @@ class RulePlayerTest extends UnitTest:
     })
   }
 
-  test("each rule it can leave out changes how it plays, and only one is left out at a time") {
+  test("every rule is left out once, on its own") {
     PlayRules.without.map(_._2).distinct should have size 5
     PlayRules.without.foreach((_, player) => player.productIterator.count(_ == false) shouldBe 1)
   }
