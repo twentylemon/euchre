@@ -179,7 +179,7 @@ object PerfectBids:
     points.transpose.map(result)
 
   /** @param points for each deal, each bidder's points and then the best */
-  private def result(points: Seq[Seq[Double]]): Result =
+  private[euchre] def result(points: Seq[Seq[Double]]): Result =
     val deals = points.size
     val means = points.transpose.map(_.sum / deals)
     val errors = means.init.indices.map { i =>

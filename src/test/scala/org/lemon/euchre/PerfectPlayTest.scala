@@ -256,6 +256,11 @@ class PerfectPlayTest extends UnitTest:
     results.head should not be results.last
   }
 
+  test("the error is of what a bidder gives up on the same deals, not of its points") {
+    PerfectBids.result(Seq(Seq(0, -1, 1), Seq(2, 1, 3))) shouldBe PerfectBids.Result(Seq(1, 0), 2, Seq(0, 0))
+    PerfectBids.result(Seq(Seq(0, 1), Seq(0, 3))) shouldBe PerfectBids.Result(Seq(0), 2, Seq(1))
+  }
+
   test("a bidder draws the same random numbers for the same decision, and different ones for others") {
     def draw(decision: Decision): Long =
       var drawn = 0L
