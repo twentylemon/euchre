@@ -100,6 +100,12 @@ class RulePlayerTest extends UnitTest:
     })
   }
 
+  test("commands name the player to use") {
+    CardPlay.named("rules") shouldBe rules
+    CardPlay.named("0") shouldBe PartnerHighLow
+    CardPlay.named("20") shouldBe SimulatedPlayer(20)
+  }
+
   test("every rule is left out once, on its own") {
     PlayRules.without.map(_._2).distinct should have size 5
     PlayRules.without.foreach((_, player) => player.productIterator.count(_ == false) shouldBe 1)

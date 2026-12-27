@@ -51,7 +51,4 @@ final case class SimulatedPlayer(
     ))
 
 object SimulatedPlayer:
-  /** @return a `SimulatedPlayer` with `samples` samples, or `PartnerHighLow` if there are none */
-  def orPartnerHighLow(samples: Int): Player = if samples == 0 then PartnerHighLow else SimulatedPlayer(samples)
-
   private val maxAttempts = 2000

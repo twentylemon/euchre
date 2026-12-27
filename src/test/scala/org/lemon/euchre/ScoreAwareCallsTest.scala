@@ -88,11 +88,20 @@ class ScoreAwareCallsTest extends UnitTest:
   }
 
   test("the self-play win chances are close to a fresh sample's") {
-    val player = Composite("learned", LearnedBidder.fitted, PartnerHighLow)
+    val player = Composite("learned", LearnedBidder.fitted, RulePlayer())
     val game = Game(Seat.values.map(_ -> player).toMap, Random(99))
     val sample = WinChance(WinChance.dealing(Seq.fill(2000)(game.playGame()).flatMap(_.hands)))
     for score <- ScoreAwareCalls.reportScores do
       WinChance.selfPlay(score, weDeal = true) shouldBe sample(score, weDeal = true) +- 0.02
+  }
+
+  test("runWinChance measures the chosen card play, PartnerHighLow by default") {
+    def report(play: String*) =
+      val out = java.io.ByteArrayOutputStream()
+      Console.withOut(out)(runWinChance((Seq("5", "3") ++ play)*))
+      out.toString
+    report() shouldBe report("0")
+    report("rules") should not be report("0")
   }
 
   test("predicted chances sum to one, and their mean is LearnedBidder's prediction") {

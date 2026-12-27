@@ -50,18 +50,19 @@ object WinChance:
     val counts = hands.groupMapReduce(hand => SimulatedCalls.points(hand, hand.dealer.team))(_ => 1)(_ + _)
     outcomes.map(points => points -> counts.getOrElse(points, 0).toDouble / hands.size).toMap
 
-  /** With `LearnedBidder.fitted` and PartnerHighLow at every seat, from `runWinChance 100000 1`. */
+  /** With `LearnedBidder.fitted` and `RulePlayer` at every seat, from `runWinChance 100000 1 rules`. */
   val selfPlay: WinChance =
-    WinChance(Map(-4 -> 0.0264, -2 -> 0.1576, -1 -> 0.1550, 1 -> 0.4116, 2 -> 0.1405, 4 -> 0.1089))
+    WinChance(Map(-4 -> 0.0138, -2 -> 0.1661, -1 -> 0.1428, 1 -> 0.4855, 2 -> 0.1166, 4 -> 0.0752))
 
 /** Prints how often a hand is worth each number of points to the dealing team, with `LearnedBidder.fitted` at every
-  * seat, and the win chances that follow: `runWinChance [games=100000] [seed=1]`.
+  * seat, and the win chances that follow. Every seat plays tricks like `play`, as in `CardPlay.named`:
+  * `runWinChance [games=100000] [seed=1] [play=0]`.
   */
 @main
 def runWinChance(args: String*): Unit =
   val games = args.lift(0).fold(100000)(_.toInt)
   val seed = args.lift(1).fold(1L)(_.toLong)
-  val player = Composite("learned", LearnedBidder.fitted, PartnerHighLow)
+  val player = Composite("learned", LearnedBidder.fitted, CardPlay.named(args.lift(2).getOrElse("0")))
   val chunks = 100
   val hands = Tournament.chunks(games, chunks).zipWithIndex.par
     .flatMap((size, chunk) =>

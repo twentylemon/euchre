@@ -162,14 +162,14 @@ def runAdjustedFit(args: String*): Unit =
   Files.write(Path.of(args(3)), LearnedCalls.adjust(bidder, before, after, ridge).toCsv.asJava)
 
 /** Plays `LearnedBidder`s with the given weights against each other, with every seat playing tricks like
-  * `SimulatedPlayer(playSamples)`, or like `PartnerHighLow` if that's 0:
-  * `runWeightsMatch <weights.csv> <other.csv> [games=50000] [seed=1] [playSamples=0]`.
+  * `play`, as in `CardPlay.named`:
+  * `runWeightsMatch <weights.csv> <other.csv> [games=50000] [seed=1] [play=0]`.
   */
 @main
 def runWeightsMatch(args: String*): Unit =
   val (bidder, other) = (LearnedCalls.readWeights(args(0)), LearnedCalls.readWeights(args(1)))
   val games = args.lift(2).fold(50000)(_.toInt)
-  val player = SimulatedPlayer.orPartnerHighLow(args.lift(4).fold(0)(_.toInt))
+  val player = CardPlay.named(args.lift(4).getOrElse("0"))
   val rate = ScoreAwareCalls.winRate(bidder, other, player, games, args.lift(3).fold(1L)(_.toLong))
   println(
     f"${args(0)} vs ${args(1)}: ${100 * rate}%.2f%% ±${100 * math.sqrt(0.25 / (2 * games))}%.2f%% of ${2 * games} games"
@@ -197,13 +197,13 @@ def runLearnedMatch(args: String*): Unit =
   header("against RuleBidder.tuned, both playing")
   Strategies.all.foreach(player => row(player.name, RuleBidder.tuned, player, games))
 
-/** Plays the bidders against each other with every seat playing tricks like `SimulatedPlayer(playSamples)`, or like
-  * `PartnerHighLow` if that's 0: `runBidderMatch [games=2000] [playSamples=20] [seed=1]`.
+/** Plays the bidders against each other with every seat playing tricks like `play`, as in
+  * `CardPlay.named`: `runBidderMatch [games=2000] [play=20] [seed=1]`.
   */
 @main
 def runBidderMatch(args: String*): Unit =
   val games = args.lift(0).fold(2000)(_.toInt)
-  val player = SimulatedPlayer.orPartnerHighLow(args.lift(1).fold(20)(_.toInt))
+  val player = CardPlay.named(args.lift(1).getOrElse("20"))
   val seed = args.lift(2).fold(1L)(_.toLong)
   val chunks = 50
   val sizes = Tournament.chunks(games, chunks)

@@ -48,6 +48,7 @@ object RuleSweep:
     "going alone from 8 points" -> improved.copy(shareFromEight = false),
     "usual thresholds at 9 points" -> improved.copy(lighterAtNine = 0),
     "tuned thresholds for ordering up" -> improved.copy(orderUp = RuleBidder.tuned.orderUp),
+    "tuned count for an off-suit ace" -> improved.copy(strength = RuleBidder.tuned.strength),
   )
 
   /** @return `candidate`'s game win rate against `incumbent`, with each seeded deal played from both sides */
@@ -111,14 +112,14 @@ def runRuleCallers(args: String*): Unit =
     .foreach((player, rate) => println(f"| ${player.name} | ${100 * rate}%.1f%% |"))
 
 /** Plays `RuleBidder.improved` against other bidders, then against itself without each of its changes. Every seat plays
-  * tricks like `SimulatedPlayer(playSamples)`, or like `PartnerHighLow` if that's 0:
-  * `runRuleMatch [games=50000] [seed=1] [playSamples=0] [rows=all]`, where `rows` lists the matches to play, like `1,4`.
+  * tricks like `play`, as in `CardPlay.named`:
+  * `runRuleMatch [games=50000] [seed=1] [play=0] [rows=all]`, where `rows` lists the matches to play, like `1,4`.
   */
 @main
 def runRuleMatch(args: String*): Unit =
   val games = args.lift(0).fold(50000)(_.toInt)
   val seed = args.lift(1).fold(1L)(_.toLong)
-  val player = SimulatedPlayer.orPartnerHighLow(args.lift(2).fold(0)(_.toInt))
+  val player = CardPlay.named(args.lift(2).getOrElse("0"))
   val others = Seq(
     "StuckDealer" -> StuckDealer,
     "RuleBidder.tuned" -> RuleBidder.tuned,

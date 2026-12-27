@@ -188,6 +188,26 @@ class RuleBidderTest extends UnitTest:
     })
   }
 
+  test("the improved rule's borderline calls") {
+    val improved = RuleBidder.improved
+    val worth = improved.strength(cards("J♥ T♥ A♣ Q♣ 9♠"), Suit.Hearts)
+    worth shouldBe 2.16 +- 0.01
+    improved.callTrump(view(Seat.Left, Seat.Down, "J♥ T♥ A♣ Q♣ 9♠", "9♣")) shouldBe Some(Call(Suit.Hearts))
+
+    def pickUp(hand: String) = improved.orderUp(view(Seat.Down, Seat.Down, hand, "K♥"))
+    improved.strength(cards("K♥ T♥ 9♥ K♣ Q♠"), Suit.Hearts) shouldBe 1.68 +- 0.01
+    pickUp("T♥ 9♥ K♣ Q♠ 9♦") shouldBe None
+    improved.strength(cards("K♥ Q♥ 9♥ K♣ Q♠"), Suit.Hearts) shouldBe 1.77 +- 0.01
+    pickUp("Q♥ 9♥ K♣ Q♠ 9♦") shouldBe Some(Call(Suit.Hearts))
+
+    def orderUp(seat: Seat, hand: String) = improved.orderUp(view(seat, Seat.Down, hand, "9♥"))
+    for opponent <- Seq(Seat.Left, Seat.Right) do
+      orderUp(opponent, "J♥ J♦ A♥ K♣ Q♠") shouldBe None
+      orderUp(opponent, "J♥ J♦ A♥ A♣ Q♠") shouldBe Some(Call(Suit.Hearts, alone = true))
+    orderUp(Seat.Up, "J♥ K♥ Q♥ K♣ Q♠") shouldBe None
+    orderUp(Seat.Up, "A♥ K♥ Q♥ A♣ Q♠") shouldBe Some(Call(Suit.Hearts, alone = true))
+  }
+
   test("from 8 points only the dealer's partner goes alone, by ordering up") {
     check(forAll(bidders, views) { (rules, view) =>
       val (before, after) =

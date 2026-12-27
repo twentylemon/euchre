@@ -25,14 +25,14 @@ Add up what your hand is worth with a suit as trump:
 | queen of trump | 0.55 |
 | ten of trump | 0.46 |
 | nine of trump | 0.38 |
-| each off-suit ace | 0.6 |
+| each off-suit ace | 0.5 |
 | each suit you have no cards in, if you have any trump | 0.2 |
 
 In the first round, order up the card if your total is high enough:
 
 | who is dealing | order up with | how to count |
 | --- | ---: | --- |
-| you | 2 | count the hand you'd have after picking up the card and discarding |
+| you | 1.75 | count the hand you'd have after picking up the card and discarding |
 | your partner | 2.5 | count your hand as it is. You'll be going alone |
 | the other team | 2.5, and go alone | subtract what the up card is worth as a trump, because the dealer gets it |
 
@@ -43,7 +43,7 @@ In the second round, count your hand for each suit you can call, and add 0.25 fo
 - **When your team has 9 points:** call with 0.5 less than usual, unless the other team has exactly 8. Don't do this when ordering up your partner.
 - **Discarding as the dealer:** if you have an off-suit card that's your only one in its suit and isn't an ace, discard it. If you have several, discard the lowest. Otherwise discard your lowest off-suit card that isn't an ace. If you only have trumps and aces, discard your lowest off-suit ace, or your lowest trump if you have no aces.
 
-For example, say it's the second round, a spade was turned down, and you have J♥ 10♥ A♣ Q♣ 9♠. With hearts as trump, the right bower is worth 1, the ten 0.46, the ace of clubs 0.6, and having no diamonds 0.2. That's 2.26, enough to call hearts but not to go alone.
+For example, say it's the second round, a spade was turned down, and you have J♥ 10♥ A♣ Q♣ 9♠. With hearts as trump, the right bower is worth 1, the ten 0.46, the ace of clubs 0.5, and having no diamonds 0.2. That's 2.16, enough to call hearts but not to go alone.
 
 ### Playing your cards
 
