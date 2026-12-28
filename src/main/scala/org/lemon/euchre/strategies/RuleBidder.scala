@@ -95,7 +95,8 @@ object RuleBidder:
 
   /** `tuned` with the changes that the simulated value of each bid suggested and that won in self-play. */
   val improved: RuleBidder = tuned.copy(
-    orderUp = Seq(2.5, 2.5, 2.5, 2.0),
+    strength = tuned.strength.copy(offAce = 0.5),
+    orderUp = Seq(2.5, 2.5, 2.5, 1.75),
     opponentsAlone = true,
     shareFromEight = true,
     lighterAtNine = 0.5,

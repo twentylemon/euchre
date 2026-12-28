@@ -166,9 +166,9 @@ object SimulatedCalls:
     values.maxBy(value => WinChance.selfPlay.expected(value.outcomes, score, weDeal)).bid
 
 /** Writes the simulated value of every bid open at the decisions of `deals` deals, as CSV:
-  * `runOracleData [deals=1000] [samples=200] [seed=1] [out=oracle.csv] [weights.csv|rule] [playSamples=0]`. Every seat bids like
-  * `LearnedBidder` with the given weights, or like `RuleBidder.tuned` without. Every seat plays tricks like
-  * `SimulatedPlayer(playSamples)`, or like `PartnerHighLow` if that's 0. The `rule_bid` column marks that bidder's bid.
+  * `runOracleData [deals=1000] [samples=200] [seed=1] [out=oracle.csv] [weights.csv|rule] [play=0]`. Every seat bids
+  * like `LearnedBidder` with the given weights, or like `RuleBidder.tuned` without, and the `rule_bid` column marks
+  * that bidder's bid. Every seat plays tricks like `play`, as in `CardPlay.named`.
   */
 @main
 def runOracleData(args: String*): Unit =
@@ -176,7 +176,7 @@ def runOracleData(args: String*): Unit =
   val samples = args.lift(1).fold(200)(_.toInt)
   val seed = args.lift(2).fold(1L)(_.toLong)
   val bidder = args.lift(4).filter(_ != "rule").fold[Bidder](RuleBidder.tuned)(LearnedCalls.readWeights)
-  val player = SimulatedPlayer.orPartnerHighLow(args.lift(5).fold(0)(_.toInt))
+  val player = CardPlay.named(args.lift(5).getOrElse("0"))
   val out = PrintWriter(args.lift(3).getOrElse("oracle.csv"), "UTF-8")
   val rng = Random(seed)
   val decisions = SimulatedCalls.sampleDecisions(deals, bidder, rng)

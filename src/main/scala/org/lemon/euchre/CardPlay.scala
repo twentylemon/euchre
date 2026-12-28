@@ -6,6 +6,20 @@ import scala.collection.parallel.CollectionConverters.*
 import scala.util.Random
 
 object CardPlay:
+  /** @return the player a command's `play` argument names: `RulePlayer` for `rules`, `PartnerHighLow` for 0, or
+    *   `SimulatedPlayer` with that many samples
+    */
+  def named(play: String): Player = play match
+    case "rules" => RulePlayer()
+    case "0" => PartnerHighLow
+    case samples => SimulatedPlayer(samples.toInt)
+
+  /** @return what to call the player that `named` gives for `play` */
+  def label(play: String): String = play match
+    case "rules" => "RulePlayer"
+    case "0" => PartnerHighLow.name
+    case samples => s"SimulatedPlayer($samples)"
+
   /** @return a game with `team` playing tricks like `player` and the other team like `other`, all bidding alike */
   def game(player: Player | SightedPlayer, other: Player, team: Team, bidder: Bidder, rng: Random): Game =
     val strategies = Seat.values.map(seat =>

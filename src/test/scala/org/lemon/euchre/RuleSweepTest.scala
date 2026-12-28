@@ -50,7 +50,7 @@ class RuleSweepTest extends UnitTest:
 
   test("reverting every change to the improved rule gives back the tuned one") {
     val improved = RuleBidder.improved
-    RuleSweep.reverted.map(_._2).distinct.size shouldBe 4
+    RuleSweep.reverted.map(_._2).distinct.size shouldBe 5
     RuleSweep.reverted.foreach((_, bidder) => bidder should not be improved)
     val fields = improved.productIterator.toSeq.indices
     fields.map(i =>

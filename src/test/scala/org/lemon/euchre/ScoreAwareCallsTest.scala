@@ -88,11 +88,43 @@ class ScoreAwareCallsTest extends UnitTest:
   }
 
   test("the self-play win chances are close to a fresh sample's") {
-    val player = Composite("learned", LearnedBidder.fitted, PartnerHighLow)
+    val player = Composite("learned", LearnedBidder.fitted, RulePlayer())
     val game = Game(Seat.values.map(_ -> player).toMap, Random(99))
     val sample = WinChance(WinChance.dealing(Seq.fill(2000)(game.playGame()).flatMap(_.hands)))
     for score <- ScoreAwareCalls.reportScores do
       WinChance.selfPlay(score, weDeal = true) shouldBe sample(score, weDeal = true) +- 0.02
+  }
+
+  test("runWinChance measures the chosen card play, PartnerHighLow by default") {
+    def report(play: String*) =
+      val out = java.io.ByteArrayOutputStream()
+      Console.withOut(out)(runWinChance((Seq("5", "3") ++ play)*))
+      out.toString
+    report() shouldBe report("0")
+    report("rules") should not be report("0")
+  }
+
+  test("runScoreAwareMatch plays every match with the chosen card play") {
+    def rates(games: Int, oracleGames: Int, play: String*) =
+      val out = java.io.ByteArrayOutputStream()
+      Console.withOut(out)(runScoreAwareMatch((Seq(s"$games", s"$oracleGames", "1") ++ play)*))
+      out.toString.linesIterator.drop(2).map(_.split('|')(3).trim).toSeq
+    val byPlay = Seq("0" -> PartnerHighLow, "rules" -> RulePlayer()).map { (play, player) =>
+      val oracle = OracleBidder(100, player = player)
+      val matches = Seq(
+        (fitted, LearnedBidder.fitted, 20),
+        (fitted, RuleBidder.tuned, 20),
+        (LearnedBidder.fitted, RuleBidder.tuned, 20),
+        (oracle.copy(scoreAware = true), oracle, 1)
+      )
+      val expected = matches.map((bidder, other, games) =>
+        f"${100 * ScoreAwareCalls.winRate(bidder, other, player, games, 1)}%.2f%%"
+      )
+      rates(20, 1, play) shouldBe expected
+      expected
+    }
+    byPlay.transpose.last.distinct should have size 2
+    rates(20, 0) shouldBe byPlay.head.init
   }
 
   test("predicted chances sum to one, and their mean is LearnedBidder's prediction") {
