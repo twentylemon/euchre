@@ -69,16 +69,18 @@ def runScoreAwareFit(args: String*): Unit =
       + f"| ${l._3}%.1f%% | ${a._3}%.1f%% |")
   }
 
-/** Plays `ScoreAwareBidder.fitted` against the other bidders with PartnerHighLow, and the score-aware oracle against
-  * the one that ignores the score: `runScoreAwareMatch [games=50000] [oracleGames=1000] [seed=1]`.
+/** Plays `ScoreAwareBidder.fitted` against the other bidders, and the score-aware oracle against the one that ignores
+  * the score. Every seat plays tricks like `play`, as in `CardPlay.named`:
+  * `runScoreAwareMatch [games=50000] [oracleGames=1000] [seed=1] [play=0]`.
   */
 @main
 def runScoreAwareMatch(args: String*): Unit =
   val games = args.lift(0).fold(50000)(_.toInt)
   val oracleGames = args.lift(1).fold(1000)(_.toInt)
   val seed = args.lift(2).fold(1L)(_.toLong)
+  val play = CardPlay.named(args.lift(3).getOrElse("0"))
   def row(name: String, bidder: Bidder, other: Bidder, games: Int) =
-    val rate = ScoreAwareCalls.winRate(bidder, other, PartnerHighLow, games, seed)
+    val rate = ScoreAwareCalls.winRate(bidder, other, play, games, seed)
     println(f"| $name | ${2 * games} | ${100 * rate}%.2f%% | ±${100 * math.sqrt(0.25 / (2 * games))}%.2f%% |")
   println("| match | games | game wins | standard error |")
   println("| --- | ---: | ---: | ---: |")
@@ -86,4 +88,5 @@ def runScoreAwareMatch(args: String*): Unit =
   row("ScoreAwareBidder vs RuleBidder.tuned", ScoreAwareBidder.fitted, RuleBidder.tuned, games)
   row("LearnedBidder vs RuleBidder.tuned", LearnedBidder.fitted, RuleBidder.tuned, games)
   if oracleGames > 0 then
-    row("score-aware oracle vs oracle", OracleBidder(100, scoreAware = true), OracleBidder(100), oracleGames)
+    val oracle = OracleBidder(100, player = play)
+    row("score-aware oracle vs oracle", oracle.copy(scoreAware = true), oracle, oracleGames)

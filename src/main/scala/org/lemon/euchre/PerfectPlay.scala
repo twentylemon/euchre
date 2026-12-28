@@ -147,8 +147,8 @@ object PerfectBids:
 
   /** Bids random deals from each side against `others`. The dealer discards like `others`.
     *
-    * @param cardPlay for each result, how every seat plays tricks: like the `SightedPlayer`, or like `PartnerHighLow` if
-    *   there isn't one
+    * @param cardPlay for each result, how every seat plays tricks: like the `SightedPlayer`, or like `player` if there
+    *   isn't one
     */
   def compare(
       bidders: Seq[Bidder],
@@ -156,6 +156,7 @@ object PerfectBids:
       cardPlay: Seq[Option[SightedPlayer]],
       deals: Int,
       seed: Long,
+      player: Player = PartnerHighLow,
   ): Seq[Result] =
     val rng = Random(seed)
     val setups = Seq.fill(deals)((rng.shuffle(Card.all), Seat.fromOrdinal(rng.nextInt(Seat.values.size))))
@@ -166,9 +167,9 @@ object PerfectBids:
       val sides = Team.values.toSeq.map { team =>
         val open = endings(auction, team, others)
         val made = bidders.map(ending(auction, team, _, others))
-        cardPlay.map { player =>
+        cardPlay.map { sighted =>
           val values = open.map((decision, call) =>
-            val hand = SimulatedCalls.play(decision, call, dealt, others, PartnerHighLow, 0, player)
+            val hand = SimulatedCalls.play(decision, call, dealt, others, player, 0, sighted)
             (decision, call) -> SimulatedCalls.points(hand, team).toDouble
           ).toMap
           made.map(values) :+ values.values.max
@@ -222,14 +223,16 @@ def runPerfectPlay(args: String*): Unit =
   row("yes, and knows how the others play", PerfectPlayer(Some(PartnerHighLow)), "PartnerHighLow", PartnerHighLow)
 
 /** Compares the bidders with a team that sees every card and knows how the others bid: `runPerfectBids [deals=5000]
-  * [seed=1] [oracleSamples=0]`. The other team bids like `LearnedBidder.fitted`. Adds `OracleBidder` if
-  * `oracleSamples` isn't 0.
+  * [seed=1] [oracleSamples=0] [play=0]`. The other team bids like `LearnedBidder.fitted`. Adds `OracleBidder` if
+  * `oracleSamples` isn't 0. Every seat plays tricks like `play`, as in `CardPlay.named`, then like `PerfectPlayer`.
   */
 @main
 def runPerfectBids(args: String*): Unit =
   val deals = args.lift(0).fold(5000)(_.toInt)
   val seed = args.lift(1).fold(1L)(_.toLong)
   val samples = args.lift(2).fold(0)(_.toInt)
+  val play = args.lift(3).getOrElse("0")
+  val player = CardPlay.named(play)
   val learned = LearnedBidder.fitted
   val bidders = Seq[(String, Bidder)](
     "StuckDealer" -> StuckDealer,
@@ -237,9 +240,9 @@ def runPerfectBids(args: String*): Unit =
     "RuleBidder.improved" -> RuleBidder.improved,
     "LearnedBidder" -> learned,
     "ScoreAwareBidder" -> ScoreAwareBidder.fitted,
-  ) ++ Option.when(samples > 0)("OracleBidder" -> OracleBidder(samples, learned))
-  val cardPlay = Seq("PartnerHighLow" -> None, "perfect" -> Some(PerfectPlayer()))
-  val results = PerfectBids.compare(bidders.map(_._2), learned, cardPlay.map(_._2), deals, seed)
+  ) ++ Option.when(samples > 0)("OracleBidder" -> OracleBidder(samples, learned, player))
+  val cardPlay = Seq(CardPlay.label(play) -> None, "perfect" -> Some(PerfectPlayer()))
+  val results = PerfectBids.compare(bidders.map(_._2), learned, cardPlay.map(_._2), deals, seed, player)
   cardPlay.map(_._1).zip(results).foreach { case (play, PerfectBids.Result(points, best, errors)) =>
     println(
       s"\nEvery seat's card play: $play. The other team bids like LearnedBidder.\n\n| bidder | points per hand | given up | standard error |"

@@ -167,8 +167,8 @@ object SimulatedCalls:
 
 /** Writes the simulated value of every bid open at the decisions of `deals` deals, as CSV:
   * `runOracleData [deals=1000] [samples=200] [seed=1] [out=oracle.csv] [weights.csv|rule] [play=0]`. Every seat bids
-  * like `LearnedBidder` with the given weights, or like `RuleBidder.tuned` without. Every seat plays tricks like
-  * `play`, which is `rules`, a number of samples or 0, as in `CardPlay.named`. The `rule_bid` column marks that bidder's bid.
+  * like `LearnedBidder` with the given weights, or like `RuleBidder.tuned` without, and the `rule_bid` column marks
+  * that bidder's bid. Every seat plays tricks like `play`, as in `CardPlay.named`.
   */
 @main
 def runOracleData(args: String*): Unit =

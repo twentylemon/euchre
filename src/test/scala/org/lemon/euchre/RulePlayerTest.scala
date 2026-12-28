@@ -104,6 +104,7 @@ class RulePlayerTest extends UnitTest:
     CardPlay.named("rules") shouldBe rules
     CardPlay.named("0") shouldBe PartnerHighLow
     CardPlay.named("20") shouldBe SimulatedPlayer(20)
+    Seq("rules", "0", "20").map(CardPlay.label) shouldBe Seq("RulePlayer", "PartnerHighLow", "SimulatedPlayer(20)")
   }
 
   test("every rule is left out once, on its own") {

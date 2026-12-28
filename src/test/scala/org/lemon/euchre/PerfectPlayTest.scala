@@ -256,6 +256,26 @@ class PerfectPlayTest extends UnitTest:
     results.head should not be results.last
   }
 
+  test("runPerfectBids compares the bidders with the chosen card play, then with perfect play") {
+    def report(play: String*) =
+      val out = java.io.ByteArrayOutputStream()
+      Console.withOut(out)(runPerfectBids((Seq("6", "4", "2") ++ play)*))
+      out.toString
+    val learned = LearnedBidder.fitted
+    val reports = Seq("0" -> PartnerHighLow, "rules" -> RulePlayer()).map { (play, player) =>
+      val bidders = Seq(StuckDealer, OracleBidder(2, learned, player))
+      val Seq(result) = PerfectBids.compare(bidders, learned, Seq(None), 6, 4, player): @unchecked
+      val printed = report(play)
+      val lines = printed.linesIterator.toSeq
+      lines(1) should include(CardPlay.label(play))
+      lines(5) should startWith(f"| StuckDealer | ${result.points.head}%+.3f |")
+      lines(10) should startWith(f"| OracleBidder | ${result.points.last}%+.3f |")
+      printed
+    }
+    reports.map(_.linesIterator.toSeq(5)).distinct should have size 2
+    report() shouldBe reports.head
+  }
+
   test("the error is of what a bidder gives up on the same deals, not of its points") {
     PerfectBids.result(Seq(Seq(0, -1, 1), Seq(2, 1, 3))) shouldBe PerfectBids.Result(Seq(1, 0), 2, Seq(0, 0))
     PerfectBids.result(Seq(Seq(0, 1), Seq(0, 3))) shouldBe PerfectBids.Result(Seq(0), 2, Seq(1))

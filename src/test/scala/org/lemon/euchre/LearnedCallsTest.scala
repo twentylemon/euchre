@@ -423,6 +423,22 @@ class LearnedCallsTest extends UnitTest:
     }
   }
 
+  test("runLearnedMatch plays the other bidders, and the oracle if asked, with the chosen card play") {
+    val rows = Seq("0" -> PartnerHighLow, "rules" -> RulePlayer()).map { (play, player) =>
+      val others = Seq(StuckDealer, RuleBidder.tuned, OracleBidder(100, player = player)).zip(Seq(3, 3, 1))
+      val expected = others.map { (other, games) =>
+        val (points, wins) = LearnedCalls.headToHead(fitted, other, player, games, 5)
+        f"${2 * games} | $points%+.3f | ${100 * wins}%.1f%% |"
+      }
+      val printedRows = printed(runLearnedMatch("3", "1", "5", play)).linesIterator.slice(2, 5).toSeq
+      printedRows.map(_.split(" \\| ", 2).last) shouldBe expected
+      expected
+    }
+    rows.transpose.foreach(_.distinct should have size 2)
+    printed(runLearnedMatch("1", "0", "5")) shouldBe printed(runLearnedMatch("1", "0", "5", "0"))
+    printed(runLearnedMatch("1", "0", "5")) should not include "OracleBidder"
+  }
+
   test("head to head is even against itself, and the two sides mirror each other") {
     check(
       forAll(arbitrary[Long]) { seed =>
